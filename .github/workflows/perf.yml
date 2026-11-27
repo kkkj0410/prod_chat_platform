@@ -90,7 +90,7 @@ jobs:
               --log-opt max-size=50m --log-opt max-file=3 \
               -e TZ=Asia/Seoul \
               -e SPRING_PROFILES_ACTIVE=perf \
-              -e "JAVA_OPTS=-Xms1g -Xmx1g -javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=perf-01 -Dpinpoint.applicationName=chat-perf -Dpinpoint.profiler.profiles.active=local" \
+              -e "JAVA_OPTS=-Xms1g -Xmx1g -javaagent:/pinpoint-agent/pinpoint-bootstrap-2.5.4.jar -Dpinpoint.agentId=perf-01 -Dpinpoint.applicationName=chat-perf -Dpinpoint.profiler.profiles.active=release" \
               -v /home/ubuntu/server_logs:/logs \
               -v /home/ubuntu/pinpoint-agent:/pinpoint-agent \
               ghcr.io/kkkj0410/prod_chat_platform:latest
