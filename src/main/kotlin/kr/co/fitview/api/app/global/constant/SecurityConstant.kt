@@ -45,7 +45,7 @@ object SecurityConstant {
 
 //        "/actuator/prometheus",
         "/actuator",
-        "/actuator/*",
+        "/actuator/**",
 
         "/css/**",
         "/js/**",
