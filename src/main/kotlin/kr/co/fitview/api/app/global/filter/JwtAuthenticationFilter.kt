@@ -20,7 +20,6 @@ import org.springframework.web.filter.OncePerRequestFilter
 class JwtAuthenticationFilter(
     val jwtAuthentication : JwtAuthentication,
     val antPathMatcher: AntPathMatcher,
-    val activeMemberStatService : ActiveMemberStatService,
     val jwtTokenProvider : JwtTokenProvider
 )  : OncePerRequestFilter(){
 
@@ -50,7 +49,6 @@ class JwtAuthenticationFilter(
         if (isSkipFilterApplyTokenIfValid(findAccessToken, uri)) {
             try {
                 jwtAuthentication.setAuthentication(findAccessToken!!)
-                saveActiveMemberStat(findAccessToken)
                 filterChain.doFilter(request, response)
                 return
             } catch (e: Exception) {
@@ -59,10 +57,6 @@ class JwtAuthenticationFilter(
             }
         }
 
-        if(hasToken(findAccessToken)){
-            jwtAuthentication.setAuthentication(findAccessToken!!)
-            saveActiveMemberStat(findAccessToken)
-        }
         filterChain.doFilter(request, response)
     }
 
@@ -103,10 +97,5 @@ class JwtAuthenticationFilter(
     private fun hasToken(token: String?): Boolean = token != null
 
     private fun hasNotToken(token: String?) = !hasToken(token)
-
-    private fun saveActiveMemberStat(accessToken : String){
-        val memberId = jwtTokenProvider.extractMemberIdFrom(accessToken)
-        activeMemberStatService.saveActiveMemberStat(memberId)
-    }
 
 }

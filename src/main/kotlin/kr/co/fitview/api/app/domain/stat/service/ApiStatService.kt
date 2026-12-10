@@ -31,35 +31,6 @@ class ApiStatService(
             now = time.nowLocalDateTime
         );
 
-//        val findApiStat = apiStatQueryService.findApiStatFrom(
-//            statDate = statDate,
-//            path = normalizedPath,
-//            method = method
-//        )
-//
-//        if(isNotNull(findApiStat)){
-//            apiStatRepository.increaseCountBy(findApiStat!!.id!!)
-//            return findApiStat
-//        }
-//
-//        return try {
-//            apiStatRepository.saveAndFlush(
-//                ApiStat.of(
-//                    statDate = statDate,
-//                    path = normalizedPath,
-//                    method = method
-//                )
-//            )
-//        } catch (e: DataIntegrityViolationException) {
-//            val retry = apiStatQueryService.findApiStatFrom(
-//                statDate = statDate,
-//                path = normalizedPath,
-//                method = method
-//            ) ?: throw e
-//
-//            apiStatRepository.increaseCountBy(retry.id!!)
-//            retry
-//        }
     }
 
     private fun isNotNull(data: Any?): Boolean = data != null

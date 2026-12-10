@@ -52,6 +52,7 @@ import kr.co.fitview.api.app.domain.review.controller.ReviewController
 import kr.co.fitview.api.app.domain.review.service.ReviewQueryService
 import kr.co.fitview.api.app.domain.review.service.ReviewService
 import kr.co.fitview.api.app.domain.review.service.ReviewTagCountQueryService
+import kr.co.fitview.api.app.domain.stat.service.StatService
 import kr.co.fitview.api.app.domain.workout.controller.AdminWorkoutController
 import kr.co.fitview.api.app.domain.workout.service.WorkoutRequestQueryService
 import kr.co.fitview.api.app.domain.workout.service.WorkoutRequestService
@@ -74,6 +75,7 @@ import kr.co.fitview.api.app.global.exception.GlobalExceptionHandler
 import kr.co.fitview.api.app.global.filter.JwtAuthenticationFilter
 import kr.co.fitview.api.app.global.health.HealthController
 import kr.co.fitview.api.app.global.security.JwtAuthenticationEntryPoint
+import kr.co.fitview.api.app.global.support.StatTestController
 import kr.co.fitview.api.app.global.util.SecurityUtil
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -86,7 +88,8 @@ import org.springframework.test.web.servlet.MockMvc
 
 @Import(
     TestSecurityConfig::class,
-    JacksonConfig::class
+    JacksonConfig::class,
+    StatTestController::class
 //    SecurityUtil::class,
 //    TestWebConfig::class,
 //    RequestEnumConverter::class,
@@ -284,5 +287,8 @@ abstract class ControllerTestSupport {
 
     @MockitoBean
     protected lateinit var memberReportService: MemberReportService
+
+    @MockitoBean
+    protected lateinit var statService: StatService
 
 }
