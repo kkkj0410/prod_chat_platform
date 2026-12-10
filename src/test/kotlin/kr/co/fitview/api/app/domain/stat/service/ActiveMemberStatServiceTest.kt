@@ -32,19 +32,21 @@ class ActiveMemberStatServiceTest  @Autowired constructor(
         memberRepository.save(member)
 
         // when
-        activeMemberStatService.saveActiveMemberStat(
+        val result = activeMemberStatService.saveActiveMemberStat(
             memberId = member.id!!
         )
 
         // then
         val findActiveMemberStats = activeMemberStatRepository.findAll()
 
+        assertThat(result).isEqualTo(1)
         assertThat(findActiveMemberStats).hasSize(1)
         assertThat(findActiveMemberStats[0].member!!.id!!).isEqualTo(member.id!!)
+        assertThat(findActiveMemberStats[0].statDate).isEqualTo(time.nowLocalDate)
     }
 
 
-    @DisplayName("당일날의 회원 사용 기록이 이미 있다면 저장하지 않는다.")
+    @DisplayName("당일날의 회원 사용 기록이 이미 있다면 중복 저장하지 않는다.")
     @Test
     fun saveActiveMemberStatDoNothing() {
         // given
@@ -69,6 +71,35 @@ class ActiveMemberStatServiceTest  @Autowired constructor(
         // then
         val findActiveMemberStats = activeMemberStatRepository.findAll()
         assertThat(findActiveMemberStats).hasSize(1)
+        assertThat(findActiveMemberStats[0].id!!).isEqualTo(activeMemberStat.id!!)
         assertThat(findActiveMemberStats[0].member!!.id!!).isEqualTo(member.id!!)
+    }
+
+    @DisplayName("이전 날짜의 회원 사용 기록만 있다면 당일 기록을 새로 저장한다.")
+    @Test
+    fun saveActiveMemberStatNewDate() {
+        // given
+        val member = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(member)
+
+        val yesterdayActiveMemberStat = ActiveMemberStat.of(
+            member = member,
+            statDate = time.nowLocalDate.minusDays(1)
+        )
+        activeMemberStatRepository.save(yesterdayActiveMemberStat)
+
+        // when
+        val result = activeMemberStatService.saveActiveMemberStat(
+            memberId = member.id!!
+        )
+
+        // then
+        val findActiveMemberStats = activeMemberStatRepository.findAll()
+        assertThat(result).isEqualTo(1)
+        assertThat(findActiveMemberStats).hasSize(2)
     }
 }

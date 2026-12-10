@@ -57,6 +57,10 @@ class JwtAuthenticationFilter(
             }
         }
 
+        if(hasToken(findAccessToken)){
+            jwtAuthentication.setAuthentication(findAccessToken!!)
+        }
+
         filterChain.doFilter(request, response)
     }
 
@@ -84,7 +88,7 @@ class JwtAuthenticationFilter(
         val cookies = request.cookies
 
         return cookies
-            .firstOrNull { it.name == JwtConstant.DOCS_TOKEN_COOKIE_NAME }
+            ?.firstOrNull { it.name == JwtConstant.DOCS_TOKEN_COOKIE_NAME }
             ?.value
     }
 

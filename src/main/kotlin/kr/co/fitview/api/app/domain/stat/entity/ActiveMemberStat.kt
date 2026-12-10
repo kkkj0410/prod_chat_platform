@@ -9,13 +9,22 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 import jakarta.validation.constraints.NotNull
 import kr.co.fitview.api.app.domain.member.entity.Member
 import kr.co.fitview.api.app.global.entity.BaseEntity
 import java.time.LocalDate
 
 @Entity
-@Table(name = "active_member_stat")
+@Table(
+    name = "active_member_stat",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "active_member_stat_stat_date_member_id_uk",
+            columnNames = ["stat_date", "member_id"]
+        )
+    ]
+)
 open class ActiveMemberStat(
 
     @NotNull

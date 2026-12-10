@@ -294,4 +294,37 @@ class ActiveMemberStatRepositoryTest @Autowired constructor(
         // then
         assertThat(count).isEqualTo(1L)
     }
+
+    @DisplayName("회원 사용 기록을 upsert로 저장하고, 이미 존재하면 중복 생성하지 않는다.")
+    @Test
+    fun upsert() {
+        // given
+        val member = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(member)
+
+        val statDate = time.nowLocalDate
+        val now = time.nowLocalDateTime
+
+        // when
+        activeMemberStatRepository.upsert(
+            statDate = statDate,
+            memberId = member.id!!,
+            now = now
+        )
+        activeMemberStatRepository.upsert(
+            statDate = statDate,
+            memberId = member.id!!,
+            now = now.plusSeconds(1)
+        )
+
+        // then
+        val findActiveMemberStats = activeMemberStatRepository.findAll()
+        assertThat(findActiveMemberStats).hasSize(1)
+        assertThat(findActiveMemberStats[0].member!!.id!!).isEqualTo(member.id!!)
+        assertThat(findActiveMemberStats[0].statDate).isEqualTo(statDate)
+    }
 }
