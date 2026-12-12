@@ -123,4 +123,27 @@ class ApiStatServiceTest @Autowired constructor(
         assertThat(apiStats[0].count).isEqualTo(5L)
     }
 
+    @DisplayName("조회되지 않는 HTTP 메서드에 대해서는 DB 저장을 생략한다.")
+    @Test
+    fun saveAllFromRedisSkipInvalidMethod() {
+        // given
+        val statDate = time.nowLocalDate.minusDays(1)
+        given(redisClient.hGetAll(RedisKey.API_STAT.key(statDate))).willReturn(
+            mapOf(
+                "UNKNOWN:/api/v1/invalid" to "5",
+                "GET:/api/v1/valid" to "3"
+            )
+        )
+
+        // when
+        apiStatService.saveAllFromRedis(statDate)
+
+        // then
+        val apiStats = apiStatRepository.findAll()
+        assertThat(apiStats).hasSize(1)
+        assertThat(apiStats[0].method).isEqualTo(ApiStatMethod.GET)
+        assertThat(apiStats[0].path).isEqualTo("/api/v1/valid")
+        assertThat(apiStats[0].count).isEqualTo(3L)
+    }
+
 }
