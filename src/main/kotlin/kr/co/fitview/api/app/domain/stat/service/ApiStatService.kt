@@ -6,6 +6,7 @@ import kr.co.fitview.api.app.domain.stat.repository.ApiStatRepository
 import kr.co.fitview.api.app.global.redis.service.RedisService
 import kr.co.fitview.api.app.global.time.Time
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
@@ -17,6 +18,7 @@ class ApiStatService(
     private val time: Time
 ) {
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun increaseApiStat(path: String, method: ApiStatMethod) {
         val statDate = time.nowLocalDate
         val normalizedPath = normalizePath(path)

@@ -4,6 +4,7 @@ import kr.co.fitview.api.app.domain.stat.entity.enums.ApiStatMethod
 import kr.co.fitview.api.app.global.util.SecurityUtil
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
@@ -16,6 +17,7 @@ class StatService(
     private val securityUtil: SecurityUtil
 ) {
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun record(path: String, rawMethod: String) {
         increaseMemberUsage()
         increaseApiUsage(path, rawMethod)
