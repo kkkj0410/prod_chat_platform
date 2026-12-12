@@ -1,5 +1,6 @@
 package kr.co.fitview.api.app.domain.stat.service
 
+import kr.co.fitview.api.app.domain.member.entity.Member
 import kr.co.fitview.api.app.domain.member.repository.MemberRepository
 import kr.co.fitview.api.app.domain.stat.entity.ActiveMemberStat
 import kr.co.fitview.api.app.domain.stat.repository.ActiveMemberStatRepository
@@ -8,6 +9,7 @@ import kr.co.fitview.api.app.global.time.Time
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 @Service
 @Transactional(readOnly = true)
@@ -34,33 +36,51 @@ class ActiveMemberStatService(
         val existingStats = activeMemberStatRepository.findAllByStatDate(statDate)
         val existingMemberMap = existingStats.associateBy { it.member?.id }
 
-        val newMemberIds = activeMembers.keys.filter { it !in existingMemberMap }
-        val memberMap = if (newMemberIds.isNotEmpty()) {
-            memberRepository.findAllById(newMemberIds).associateBy { it.id }
-        } else {
-            emptyMap()
-        }
+        updateExistingActiveMembers(existingMemberMap, activeMembers)
+        insertNewActiveMembers(statDate, existingMemberMap.keys, activeMembers)
+    }
 
-        val newStats = mutableListOf<ActiveMemberStat>()
-
+    private fun updateExistingActiveMembers(
+        existingMemberMap: Map<Long?, ActiveMemberStat>,
+        activeMembers: Map<Long, LocalDateTime>
+    ) {
         activeMembers.forEach { (memberId, lastActiveAt) ->
             val existingStat = existingMemberMap[memberId]
             if (existingStat != null) {
                 activeMemberStatRepository.updateUpdatedAt(existingStat.id!!, lastActiveAt)
-            } else {
-                val member = memberMap[memberId]
-                if (member != null) {
-                    val stat = ActiveMemberStat.of(member, statDate)
-                    stat.createdAt = lastActiveAt
-                    stat.updatedAt = lastActiveAt
-                    newStats.add(stat)
-                }
             }
+        }
+    }
+
+    private fun insertNewActiveMembers(
+        statDate: LocalDate,
+        existingMemberIds: Set<Long?>,
+        activeMembers: Map<Long, LocalDateTime>
+    ) {
+        val newMemberEntries = activeMembers.filterKeys { it !in existingMemberIds }
+        if (newMemberEntries.isEmpty()) return
+
+        val membersById = memberRepository.findAllById(newMemberEntries.keys).associateBy { it.id }
+
+        val newStats = newMemberEntries.mapNotNull { (memberId, lastActiveAt) ->
+            val member = membersById[memberId] ?: return@mapNotNull null
+            createActiveMemberStat(member, statDate, lastActiveAt)
         }
 
         if (newStats.isNotEmpty()) {
             activeMemberStatRepository.saveAll(newStats)
         }
+    }
+
+    private fun createActiveMemberStat(
+        member: Member,
+        statDate: LocalDate,
+        lastActiveAt: LocalDateTime
+    ): ActiveMemberStat {
+        val stat = ActiveMemberStat.of(member, statDate)
+        stat.createdAt = lastActiveAt
+        stat.updatedAt = lastActiveAt
+        return stat
     }
 
 }

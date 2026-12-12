@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
-
 @Service
 @Transactional(readOnly = true)
 class ApiStatService(
@@ -38,36 +37,64 @@ class ApiStatService(
         val existingStats = apiStatRepository.findAllByStatDate(statDate)
         val existingMap = existingStats.associateBy { Pair(it.method, it.path) }
 
-        val newStats = mutableListOf<ApiStat>()
+        val parsedRecords = parseApiStatEntries(apiStatsMap)
+        updateExistingStats(existingMap, parsedRecords)
+        insertNewStats(statDate, existingMap.keys, parsedRecords)
+    }
 
-        apiStatsMap.forEach { (field, count) ->
+    private fun parseApiStatEntries(apiStatsMap: Map<String, Long>): List<ApiStatEntry> {
+        return apiStatsMap.mapNotNull { (field, count) ->
             val methodStr = field.substringBefore(":")
             val path = field.substringAfter(":")
-            val method = runCatching { ApiStatMethod.valueOf(methodStr) }.getOrNull() ?: return@forEach
+            val method = runCatching { ApiStatMethod.valueOf(methodStr) }.getOrNull() ?: return@mapNotNull null
+            ApiStatEntry(method = method, path = path, count = count)
+        }
+    }
 
-            val existing = existingMap[Pair(method, path)]
+    private fun updateExistingStats(
+        existingMap: Map<Pair<ApiStatMethod?, String?>, ApiStat>,
+        records: List<ApiStatEntry>
+    ) {
+        records.forEach { record ->
+            val existing = existingMap[Pair(record.method, record.path)]
             if (existing != null) {
-                existing.count = (existing.count ?: 0L) + count
-            } else {
-                newStats.add(
-                    ApiStat(
-                        statDate = statDate,
-                        method = method,
-                        path = path,
-                        count = count
-                    )
-                )
+                existing.count = (existing.count ?: 0L) + record.count
             }
         }
+    }
+
+    private fun insertNewStats(
+        statDate: LocalDate,
+        existingKeys: Set<Pair<ApiStatMethod?, String?>>,
+        records: List<ApiStatEntry>
+    ) {
+        val newStats = records
+            .filter { Pair(it.method, it.path) !in existingKeys }
+            .map { createApiStat(statDate, it) }
 
         if (newStats.isNotEmpty()) {
             apiStatRepository.saveAll(newStats)
         }
     }
 
+    private fun createApiStat(statDate: LocalDate, entry: ApiStatEntry): ApiStat {
+        return ApiStat(
+            statDate = statDate,
+            method = entry.method,
+            path = entry.path,
+            count = entry.count
+        )
+    }
+
     private fun normalizePath(path: String): String {
         if (path == "/") return path
         return path.removeSuffix("/")
     }
+
+    private data class ApiStatEntry(
+        val method: ApiStatMethod,
+        val path: String,
+        val count: Long
+    )
 
 }
