@@ -5,6 +5,7 @@ import kr.co.fitview.api.app.domain.chat.dto.response.withIsMe
 import kr.co.fitview.api.app.global.stomp.constant.StompConstant
 import kr.co.fitview.api.app.global.dto.WsMessageType
 import kr.co.fitview.api.app.global.dto.WsResponse
+import kr.co.fitview.api.app.global.redis.enums.RedisKey
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DisplayName
@@ -153,5 +154,80 @@ class RedisServiceTest @Autowired constructor(
         // then
         assertThat(isSaved).isFalse()
         then(redisClient).should().setIfAbsent(key, value, minute)
+    }
+
+    @DisplayName("활성 회원 통계를 Redis Hash에 저장한다.")
+    @Test
+    fun saveActiveMemberStat() {
+        // given
+        val date = java.time.LocalDate.of(2026, 12, 12)
+        val now = java.time.LocalDateTime.of(2026, 12, 12, 15, 30, 0)
+        val memberId = 1L
+
+        // when
+        redisService.saveActiveMemberStat(date, memberId, now)
+
+        // then
+        then(redisClient).should().hSet(
+            key = RedisKey.ACTIVE_MEMBER.key(date),
+            hashKey = memberId.toString(),
+            value = now.toString(),
+            ttlDays = 2L
+        )
+    }
+
+    @DisplayName("활성 회원 통계를 Redis Hash에서 조회한다.")
+    @Test
+    fun getActiveMembers() {
+        // given
+        val date = java.time.LocalDate.of(2026, 12, 12)
+        val now = java.time.LocalDateTime.of(2026, 12, 12, 15, 30, 0)
+        val memberId = 1L
+
+        given(redisClient.hGetAll(RedisKey.ACTIVE_MEMBER.key(date))).willReturn(
+            mapOf(memberId.toString() to now.toString())
+        )
+
+        // when
+        val result = redisService.getActiveMembers(date)
+
+        // then
+        assertThat(result).containsEntry(memberId, now)
+    }
+
+    @DisplayName("API 호출 통계를 Redis Hash에 증분한다.")
+    @Test
+    fun increaseApiStat() {
+        // given
+        val date = java.time.LocalDate.of(2026, 12, 12)
+        val method = kr.co.fitview.api.app.domain.stat.entity.enums.ApiStatMethod.GET
+        val path = "/api/v1/members/{id}"
+
+        // when
+        redisService.increaseApiStat(date, method, path)
+
+        // then
+        then(redisClient).should().hIncrBy(
+            key = RedisKey.API_STAT.key(date),
+            hashKey = "GET:$path",
+            delta = 1L,
+            ttlDays = 2L
+        )
+    }
+
+    @DisplayName("API 호출 통계를 Redis Hash에서 조회한다.")
+    @Test
+    fun getApiStats() {
+        // given
+        val date = java.time.LocalDate.of(2026, 12, 12)
+        given(redisClient.hGetAll(RedisKey.API_STAT.key(date))).willReturn(
+            mapOf("GET:/api/v1/members" to "5")
+        )
+
+        // when
+        val result = redisService.getApiStats(date)
+
+        // then
+        assertThat(result).containsEntry("GET:/api/v1/members", 5L)
     }
 }

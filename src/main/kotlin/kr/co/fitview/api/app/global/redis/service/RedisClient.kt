@@ -37,4 +37,19 @@ class RedisClient(
         redisTemplate.convertAndSend(channel, message)
     }
 
+    fun hSet(key: String, hashKey: String, value: String, ttlDays: Long = 2) {
+        redisTemplate.opsForHash<String, String>().put(key, hashKey, value)
+        redisTemplate.expire(key, Duration.ofDays(ttlDays))
+    }
+
+    fun hIncrBy(key: String, hashKey: String, delta: Long = 1L, ttlDays: Long = 2): Long {
+        val result = redisTemplate.opsForHash<String, String>().increment(key, hashKey, delta)
+        redisTemplate.expire(key, Duration.ofDays(ttlDays))
+        return result
+    }
+
+    fun hGetAll(key: String): Map<String, String> {
+        return redisTemplate.opsForHash<String, String>().entries(key)
+    }
+
 }
