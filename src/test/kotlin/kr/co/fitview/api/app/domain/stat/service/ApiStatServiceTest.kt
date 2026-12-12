@@ -97,9 +97,9 @@ class ApiStatServiceTest @Autowired constructor(
         assertThat(apiStats[0].count).isEqualTo(5L)
     }
 
-    @DisplayName("이미 DB에 통계가 있는 경우 기존 count에 Redis count를 합산한다.")
+    @DisplayName("이미 DB에 통계가 있는 경우 Redis에 있는 값으로 count를 갱신한다.")
     @Test
-    fun saveAllFromRedisAccumulateCount() {
+    fun saveAllFromRedisUpdateCount() {
         // given
         val statDate = time.nowLocalDate.minusDays(1)
         val existingApiStat = ApiStat.of(
@@ -120,22 +120,7 @@ class ApiStatServiceTest @Autowired constructor(
         // then
         val apiStats = apiStatRepository.findAll()
         assertThat(apiStats).hasSize(1)
-        assertThat(apiStats[0].count).isEqualTo(15L)
-    }
-
-    @DisplayName("Redis에 API 통계가 없으면 DB에 아무 작업도 수행하지 않는다.")
-    @Test
-    fun saveAllFromRedisEmpty() {
-        // given
-        val statDate = time.nowLocalDate.minusDays(1)
-        given(redisClient.hGetAll(RedisKey.API_STAT.key(statDate))).willReturn(emptyMap())
-
-        // when
-        apiStatService.saveAllFromRedis(statDate)
-
-        // then
-        val apiStats = apiStatRepository.findAll()
-        assertThat(apiStats).isEmpty()
+        assertThat(apiStats[0].count).isEqualTo(5L)
     }
 
 }

@@ -30,70 +30,56 @@ class ApiStatService(
     }
 
     fun saveAllFromRedis(statDate: LocalDate) {
-        val apiStatsMap = redisService.getApiStats(statDate)
-        if (apiStatsMap.isEmpty()) return
+        val cacheApiStatsMap = redisService.getApiStats(statDate)
+        if (cacheApiStatsMap.isEmpty()) return
 
         val existingStats = apiStatRepository.findAllByStatDate(statDate)
-        val existingMap = existingStats.associateBy { Pair(it.method, it.path) }
+        val existingMap = existingStats.associateBy { Pair(it.method!!, it.path!!) }
 
-        val parsedRecords = parseApiStatEntries(apiStatsMap)
-        updateExistingStats(existingMap, parsedRecords)
-        insertNewStats(statDate, existingMap.keys, parsedRecords)
+        val cacheApiStats = parseCacheApiStats(statDate, cacheApiStatsMap)
+        updateExistingStats(existingMap, cacheApiStats)
+        insertNewStats(existingMap.keys, cacheApiStats)
     }
 
-    private fun parseApiStatEntries(apiStatsMap: Map<String, Long>): List<ApiStatEntry> {
-        return apiStatsMap.mapNotNull { (field, count) ->
+    private fun parseCacheApiStats(statDate: LocalDate, cacheApiStatsMap: Map<String, Long>): List<ApiStat> {
+        return cacheApiStatsMap.mapNotNull { (field, count) ->
             val methodStr = field.substringBefore(":")
             val path = field.substringAfter(":")
             val method = runCatching { ApiStatMethod.valueOf(methodStr) }.getOrNull() ?: return@mapNotNull null
-            ApiStatEntry(method = method, path = path, count = count)
+            ApiStat(
+                statDate = statDate,
+                method = method,
+                path = path,
+                count = count
+            )
         }
     }
 
     private fun updateExistingStats(
-        existingMap: Map<Pair<ApiStatMethod?, String?>, ApiStat>,
-        records: List<ApiStatEntry>
+        existingMap: Map<Pair<ApiStatMethod, String>, ApiStat>,
+        redisStats: List<ApiStat>
     ) {
-        records.forEach { record ->
-            val existing = existingMap[Pair(record.method, record.path)]
+        redisStats.forEach { stat ->
+            val existing = existingMap[Pair(stat.method, stat.path)]
             if (existing != null) {
-                existing.count = (existing.count ?: 0L) + record.count
+                existing.count = stat.count
             }
         }
     }
 
     private fun insertNewStats(
-        statDate: LocalDate,
         existingKeys: Set<Pair<ApiStatMethod?, String?>>,
-        records: List<ApiStatEntry>
+        redisStats: List<ApiStat>
     ) {
-        val newStats = records
-            .filter { Pair(it.method, it.path) !in existingKeys }
-            .map { createApiStat(statDate, it) }
-
+        val newStats = redisStats.filter { Pair(it.method, it.path) !in existingKeys }
         if (newStats.isNotEmpty()) {
             apiStatRepository.saveAll(newStats)
         }
-    }
-
-    private fun createApiStat(statDate: LocalDate, entry: ApiStatEntry): ApiStat {
-        return ApiStat(
-            statDate = statDate,
-            method = entry.method,
-            path = entry.path,
-            count = entry.count
-        )
     }
 
     private fun normalizePath(path: String): String {
         if (path == "/") return path
         return path.removeSuffix("/")
     }
-
-    private data class ApiStatEntry(
-        val method: ApiStatMethod,
-        val path: String,
-        val count: Long
-    )
 
 }

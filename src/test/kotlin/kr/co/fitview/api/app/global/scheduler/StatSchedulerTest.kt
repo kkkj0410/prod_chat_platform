@@ -85,7 +85,7 @@ class StatSchedulerTest @Autowired constructor(
         assertThat(apiStatMap[Pair(ApiStatMethod.POST, "/api/v1/chats")]!!.statDate).isEqualTo(yesterday)
     }
 
-    @DisplayName("기존 DB에 통계가 이미 존재하는 경우에도 중복 생성하지 않고 최신값으로 갱신 및 합산한다.")
+    @DisplayName("기존 DB에 통계가 이미 존재하는 경우에도 중복 생성하지 않고 Redis 최신값으로 갱신한다.")
     @Test
     fun syncDailyStatToDatabaseWhenAlreadyExists() {
         // given
@@ -133,7 +133,7 @@ class StatSchedulerTest @Autowired constructor(
 
         val apiStats = apiStatRepository.findAll()
         assertThat(apiStats).hasSize(1)
-        assertThat(apiStats[0].count).isEqualTo(15L)
+        assertThat(apiStats[0].count).isEqualTo(10L)
     }
 
 }
