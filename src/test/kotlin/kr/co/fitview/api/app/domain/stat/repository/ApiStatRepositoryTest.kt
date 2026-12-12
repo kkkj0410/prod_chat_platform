@@ -39,6 +39,25 @@ class ApiStatRepositoryTest @Autowired constructor(
         assertThat(findApiStat!!.id!!).isEqualTo(apiStat.id!!)
     }
 
+    @DisplayName("특정 날짜의 모든 API 통계를 조회한다.")
+    @Test
+    fun findAllByStatDate() {
+        // given
+        val apiStat = ApiStat.of(
+            statDate = time.nowLocalDate,
+            method = ApiStatMethod.GET,
+            path = "/api/v1/members/{id}"
+        )
+        apiStatRepository.save(apiStat)
+
+        // when
+        val stats = apiStatRepository.findAllByStatDate(time.nowLocalDate)
+
+        // then
+        assertThat(stats).hasSize(1)
+        assertThat(stats[0].id).isEqualTo(apiStat.id)
+    }
+
     @DisplayName("특정날 최고로 많이 사용된 API를 조회한다.")
     @Test
     fun findApiStatTop() {

@@ -12,19 +12,10 @@ interface ActiveMemberStatRepository : JpaRepository<ActiveMemberStat, Long>, Ac
 
     fun findByStatDateAndMemberId(statDate: LocalDate, memberId: Long): ActiveMemberStat?
 
+    fun findAllByStatDate(statDate: LocalDate): List<ActiveMemberStat>
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-        value = """
-        INSERT INTO active_member_stat (stat_date, member_id, created_at, updated_at)
-        VALUES (:statDate, :memberId, :now, :now)
-        ON DUPLICATE KEY UPDATE updated_at = :now
-    """,
-        nativeQuery = true
-    )
-    fun upsert(
-        @Param("statDate") statDate: LocalDate,
-        @Param("memberId") memberId: Long,
-        @Param("now") now: LocalDateTime
-    ): Int
+    @Query("UPDATE ActiveMemberStat a SET a.updatedAt = :updatedAt WHERE a.id = :id")
+    fun updateUpdatedAt(@Param("id") id: Long, @Param("updatedAt") updatedAt: LocalDateTime): Int
 
 }

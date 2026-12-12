@@ -295,9 +295,9 @@ class ActiveMemberStatRepositoryTest @Autowired constructor(
         assertThat(count).isEqualTo(1L)
     }
 
-    @DisplayName("회원 사용 기록을 upsert로 저장하고, 이미 존재하면 중복 생성하지 않는다.")
+    @DisplayName("특정 날짜의 회원 사용 기록을 모두 조회한다.")
     @Test
-    fun upsert() {
+    fun findAllByStatDate() {
         // given
         val member = Member(
             email = "email",
@@ -306,25 +306,44 @@ class ActiveMemberStatRepositoryTest @Autowired constructor(
         )
         memberRepository.save(member)
 
-        val statDate = time.nowLocalDate
-        val now = time.nowLocalDateTime
+        val activeMemberStat = ActiveMemberStat.of(
+            member = member,
+            statDate = time.nowLocalDate
+        )
+        activeMemberStatRepository.save(activeMemberStat)
 
         // when
-        activeMemberStatRepository.upsert(
-            statDate = statDate,
-            memberId = member.id!!,
-            now = now
-        )
-        activeMemberStatRepository.upsert(
-            statDate = statDate,
-            memberId = member.id!!,
-            now = now.plusSeconds(1)
-        )
+        val stats = activeMemberStatRepository.findAllByStatDate(time.nowLocalDate)
 
         // then
-        val findActiveMemberStats = activeMemberStatRepository.findAll()
-        assertThat(findActiveMemberStats).hasSize(1)
-        assertThat(findActiveMemberStats[0].member!!.id!!).isEqualTo(member.id!!)
-        assertThat(findActiveMemberStats[0].statDate).isEqualTo(statDate)
+        assertThat(stats).hasSize(1)
+        assertThat(stats[0].id).isEqualTo(activeMemberStat.id)
+    }
+
+    @DisplayName("회원 사용 기록의 updatedAt을 특정 시각으로 수정한다.")
+    @Test
+    fun updateUpdatedAt() {
+        // given
+        val member = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(member)
+
+        val activeMemberStat = ActiveMemberStat.of(
+            member = member,
+            statDate = time.nowLocalDate
+        )
+        activeMemberStatRepository.save(activeMemberStat)
+
+        val updatedTime = time.nowLocalDateTime.minusMinutes(10)
+
+        // when
+        activeMemberStatRepository.updateUpdatedAt(activeMemberStat.id!!, updatedTime)
+
+        // then
+        val findStat = activeMemberStatRepository.findById(activeMemberStat.id!!).get()
+        assertThat(findStat.updatedAt).isEqualTo(updatedTime)
     }
 }

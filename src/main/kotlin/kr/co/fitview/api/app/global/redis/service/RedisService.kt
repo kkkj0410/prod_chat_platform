@@ -1,10 +1,13 @@
 package kr.co.fitview.api.app.global.redis.service
 
+import kr.co.fitview.api.app.domain.stat.entity.enums.ApiStatMethod
 import kr.co.fitview.api.app.global.redis.enums.RedisKey
 import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 @Service
 class RedisService(
@@ -45,7 +48,41 @@ class RedisService(
             value = randomMemberId.toString(),
             minute = 30
         )
+    }
 
+    fun saveActiveMemberStat(statDate: LocalDate, memberId: Long, now: LocalDateTime) {
+        redisClient.hSet(
+            key = RedisKey.ACTIVE_MEMBER.key(statDate),
+            hashKey = memberId.toString(),
+            value = now.toString(),
+            ttlDays = 2
+        )
+    }
+
+    fun getActiveMembers(statDate: LocalDate): Map<Long, LocalDateTime> {
+        val key = RedisKey.ACTIVE_MEMBER.key(statDate)
+        return redisClient.hGetAll(key).mapNotNull { (memberIdStr, lastActiveAtStr) ->
+            val memberId = memberIdStr.toLongOrNull() ?: return@mapNotNull null
+            val lastActiveAt = runCatching { LocalDateTime.parse(lastActiveAtStr) }.getOrNull() ?: return@mapNotNull null
+            memberId to lastActiveAt
+        }.toMap()
+    }
+
+    fun increaseApiStat(statDate: LocalDate, method: ApiStatMethod, path: String, delta: Long = 1L) {
+        redisClient.hIncrBy(
+            key = RedisKey.API_STAT.key(statDate),
+            hashKey = "${method.name}:$path",
+            delta = delta,
+            ttlDays = 2
+        )
+    }
+
+    fun getApiStats(statDate: LocalDate): Map<String, Long> {
+        val key = RedisKey.API_STAT.key(statDate)
+        return redisClient.hGetAll(key).mapNotNull { (field, countStr) ->
+            val count = countStr.toLongOrNull() ?: return@mapNotNull null
+            field to count
+        }.toMap()
     }
 
 }
