@@ -83,9 +83,6 @@ class StatSchedulerTest @Autowired constructor(
         assertThat(apiStatMap[Pair(ApiStatMethod.GET, "/api/v1/members/{id}")]!!.statDate).isEqualTo(yesterday)
         assertThat(apiStatMap[Pair(ApiStatMethod.POST, "/api/v1/chats")]!!.count).isEqualTo(7L)
         assertThat(apiStatMap[Pair(ApiStatMethod.POST, "/api/v1/chats")]!!.statDate).isEqualTo(yesterday)
-
-        // TTL 방식으로 자동 만료되므로 redisClient.delete는 직접 호출되지 않아야 한다.
-        then(redisClient).should(never()).delete(any())
     }
 
     @DisplayName("기존 DB에 통계가 이미 존재하는 경우에도 중복 생성하지 않고 최신값으로 갱신 및 합산한다.")

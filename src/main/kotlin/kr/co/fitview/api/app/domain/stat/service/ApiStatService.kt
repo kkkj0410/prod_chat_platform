@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
 class ApiStatService(
     private val apiStatRepository: ApiStatRepository,
     private val redisService: RedisService,
@@ -29,7 +29,6 @@ class ApiStatService(
         )
     }
 
-    @Transactional
     fun saveAllFromRedis(statDate: LocalDate) {
         val apiStatsMap = redisService.getApiStats(statDate)
         if (apiStatsMap.isEmpty()) return
