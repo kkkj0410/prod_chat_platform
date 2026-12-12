@@ -7,12 +7,13 @@ import kr.co.fitview.api.app.domain.stat.repository.ActiveMemberStatRepository
 import kr.co.fitview.api.app.global.redis.service.RedisService
 import kr.co.fitview.api.app.global.time.Time
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
 class ActiveMemberStatService(
     private val activeMemberStatRepository: ActiveMemberStatRepository,
     private val memberRepository: MemberRepository,
@@ -20,6 +21,7 @@ class ActiveMemberStatService(
     private val time: Time
 ) {
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun saveActiveMemberStat(memberId: Long) {
         redisService.saveActiveMemberStat(
             statDate = time.nowLocalDate,
@@ -28,7 +30,6 @@ class ActiveMemberStatService(
         )
     }
 
-    @Transactional
     fun saveAllFromRedis(statDate: LocalDate) {
         val activeMembers = redisService.getActiveMembers(statDate)
         if (activeMembers.isEmpty()) return
