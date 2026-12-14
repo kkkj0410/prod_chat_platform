@@ -7,7 +7,6 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
 @Configuration
-@Profile("local")
 class StatWebConfig(
     private val statInterceptor: StatInterceptor
 ) : WebMvcConfigurer {
