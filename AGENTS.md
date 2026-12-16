@@ -1,0 +1,105 @@
+# AGENTS.md
+
+이 저장소에서 작업하는 AI 에이전트를 위한 핵심 가이드라인입니다.
+
+---
+
+## 1. 개발 환경 및 기술 스택
+
+- **런타임 및 툴체인**: Kotlin 1.9.25, Java 17 (Gradle 툴체인 `JavaLanguageVersion.of(17)`), Spring Boot 3.5.6, Gradle 8.14.3.
+- **데이터베이스 및 인프라**: MySQL (런타임), H2 (테스트용 인메모리), Redis (ShedLock, 닉네임 선점 예약, STOMP 세션 관리), Firebase FCM, AWS S3.
+- **부하 테스트 모듈**: `stress/` 디렉터리에 Python (uv/pip) 및 k6 스크립트가 별도로 구성되어 있습니다 (루트 Gradle 프로젝트와 독립).
+- **실행 환경**: Windows PowerShell 환경에서는 `.\gradlew`, bash 환경에서는 `./gradlew`를 사용합니다.
+
+---
+
+## 2. 필수 명령어 (Commands)
+
+### 빌드 및 검증
+```powershell
+# 빠른 컴파일 검증 (Kotlin + Kapt QueryDSL Q클래스 스텁 생성)
+.\gradlew compileKotlin
+
+# 메인 및 테스트 소스 증분 컴파일
+.\gradlew testClasses
+
+# 단일 테스트 클래스 실행
+.\gradlew test --tests kr.co.fitview.api.app.global.health.HealthControllerTest
+
+# 단일 테스트 메서드 실행
+.\gradlew test --tests kr.co.fitview.api.app.domain.member.service.MemberServiceTest.signup
+
+# 빠른 빌드 (테스트 및 asciidoctor 문서 생성 제외)
+.\gradlew build -PskipDocs -x test
+
+# 전체 빌드 (테스트 수행 -> RestDocs 스니펫 생성 -> asciidoc 컴파일 -> bootJar 패키징)
+.\gradlew build
+
+# 로컬 개발 서버 실행
+.\gradlew bootRun
+```
+
+### 주요 Gradle 플래그
+- `-PskipDocs`: `asciidoctor` 태스크 생략.
+- `-Plocal`: `build.gradle.kts` 설정에 의해 모든 `Test` 태스크 비활성화.
+- `-x test`: 표준 Gradle 테스트 제외 플래그.
+
+---
+
+## 3. 필수 개발 규칙 (Mandatory Rules)
+
+`guideline.md` 기준 필수 준수 사항:
+1. **테스트 내 엔티티 생성**: 엔티티는 반드시 **각 테스트 메서드 내부에서 직접 생성**해야 합니다. 엔티티 생성을 위한 private 헬퍼 함수 추출을 금지합니다.
+2. **엄격한 수정 범위 준수**: 요청받은 작업과 직접적으로 관련된 함수와 코드만 수정해야 합니다. **관련 없는 함수를 임의로 리팩토링하거나 수정하지 마십시오.**
+
+---
+
+## 4. 아키텍처 및 코딩 컨벤션
+
+- **기본 패키지 구조**: `kr.co.fitview.api.app`
+  - `domain/<도메인명>/`: 도메인별 단위 모듈 (`controller`, `service`, `repository`, `entity`, `dto`, `condition`).
+  - `global/`: 공통 크로스커팅 모듈 (`config`, `exception`, `jwt`, `security`, `redis`, `stomp`, `scheduler`, `time` 등).
+- **읽기/쓰기 서비스 분리 (CQRS 패턴)**:
+  - 생성/수정/삭제(CUD) 로직은 `<Domain>Service`에 배치.
+  - 조회(Read) 로직은 `<Domain>QueryService`에 배치.
+  - **순환 참조 방지**: 타 도메인의 데이터 조회가 필요할 때는 상대 도메인의 `QueryService`를 주입받아야 하며, `Service` 간 순환 주입을 금지합니다.
+- **이벤트 기반 알림 분리 (Pub/Sub)**:
+  - 비즈니스 서비스는 알림/메시징 서비스를 직접 호출하지 않고 Spring `ApplicationEventPublisher.publishEvent(...)`로 이벤트만 발행합니다.
+  - 리스너 계층에서 인앱 알림(`NotificationService`), 푸시 알림(`FcmTokenService`), WebSocket 실시간 전송(`StompPublishService`)으로 분기 처리합니다.
+- **API 응답 표준 규격**:
+  - 모든 API 엔드포인트는 `ApiResponse<T>` (`status`, `code`, `message`, `data`) 형태로 반환합니다.
+  - `ApiResponse.success(data)`, `ApiResponse.successWithPagination(page)`, 또는 양방향 커서 응답인 `successWithCursorAtPaginationWithBefore`를 사용합니다.
+- **예외 처리 규칙**:
+  - `GlobalException(ErrorCode)` 또는 `ErrorCode` 인터페이스를 구현한 도메인별 예외를 던집니다.
+  - `GlobalExceptionHandler`에서 전역 처리됩니다.
+- **소프트 딜리트 및 DB 제약조건**:
+  - 회원 탈퇴는 `deleted_at`을 활용한 소프트 딜리트 정책을 사용합니다.
+  - 재가입 지원을 위해 MySQL 가상 컬럼(Generated Column, `deleted_at IS NULL` 조건)을 활용한 복합 UNIQUE 제약조건(`platform`, `platform_id`)을 사용합니다.
+
+---
+
+## 5. 테스트 프레임워크 및 베이스 클래스
+
+- **`IntegrationTestSupport`**: `@SpringBootTest` 통합 테스트 베이스 클래스.
+  - `@ActiveProfiles("test")`, H2 인메모리 MySQL 모드, `@Transactional`, `@RecordApplicationEvents` 적용.
+  - Redis 레포지토리 비활성화 (`spring.data.redis.repositories.enabled=false`).
+  - 외부 연동 빈 모킹 기본 제공 (`@MockitoBean`): `NetworkService`, `SlackNotifier`, `StompPublisher`, `FcmPublisher`, `RedisClient`.
+- **`ControllerTestSupport`**: `@WebMvcTest` 컨트롤러 슬라이스 테스트 베이스 클래스.
+  - Security 및 Jackson 설정을 자동 임포트하며 전체 컨트롤러를 컨텍스트에 등록.
+  - 모든 도메인 `Service` 및 `QueryService` 인터페이스가 `@MockitoBean`으로 사전 선언되어 있음.
+- **`RestDocsSupport`**: Spring RestDocs API 문서화 테스트 베이스 클래스.
+  - 스프링 전체 컨텍스트 없이 경량 `MockMvcBuilders.standaloneSetup(initController())` 방식으로 구동.
+  - 테스트 통과 시 `build/generated-snippets`에 조각 파일이 생성되며, 이를 `src/docs/asciidoc/*.adoc`에서 참조합니다.
+
+---
+
+## 6. 운영 및 IDE 관련 유의사항
+
+- **IntelliJ IDEA `Command line is too long` 에러 발생 시**:
+  - 실행 구성 (`Edit Configurations`) -> `Modify options` -> `Shorten command line` -> `JAR manifest` 선택.
+- **QueryDSL / Kapt 빌드 이슈**:
+  - Entity Q클래스는 Kapt를 통해 `build/generated/source/kapt/main` 경로에 자동 생성됩니다.
+  - IDE에서 Q클래스를 인식하지 못하면 `.\gradlew compileKotlin`을 실행하십시오.
+- **Git 브랜치 및 커밋 규칙**:
+  - 브랜치 흐름: `perf/*` -> `perf/master`(배포)
+  - 커밋 메시지 프리픽스: `[feat]`, `[fix]`, `[docs]`, `[refactor]`, `[test]`, `[chore]`, `[perf]`.
