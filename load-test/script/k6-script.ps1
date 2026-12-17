@@ -1,5 +1,5 @@
 $root = $PSScriptRoot                                  # 이 ps1이 있는 폴더
-$envFile = Join-Path $root "..\.env"                   # 루트(stress)에 두면 Join-Path $root ".env"
+$envFile = Join-Path $root "..\.env"                   # 루트(load-test)에 두면 Join-Path $root ".env"
 
 # .env 읽기
 $envVars = @{}
@@ -11,9 +11,9 @@ Get-Content $envFile | ForEach-Object {
 if (-not $envVars["K6_IP"]) { throw "K6_IP가 .env에 없습니다." }
 
 
-$key   = "..\key\stress.pem"
-$src   = "..\k6\script.js"
-$dest  = "..\k6\out\result"
+$key   = Join-Path $root "..\key\stress.pem"
+$src   = Join-Path $root "..\k6\script.js"
+$dest  = Join-Path $root "..\k6\out\result"
 $host_ = "ubuntu@$($envVars['K6_IP'])"
 
 # 1. script.js 업로드

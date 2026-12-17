@@ -19,5 +19,5 @@
 - ~/k6/run.sh (script.js 실행)
 - result 디렉토리 (로그 파일 결과)
 - script.js 덮어쓰기 + 실행 + log 결과 로컬로 가져오기
-  - & "stress\script\k6-script.ps1"
+  - & "load-test\script\k6-script.ps1"
   - (k6-script.ps1에 스크립트 있음)

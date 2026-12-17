@@ -252,7 +252,7 @@ wheels = [
 ]
 
 [[package]]
-name = "stress"
+name = "load-test"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
