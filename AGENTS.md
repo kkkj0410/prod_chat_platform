@@ -103,3 +103,13 @@
 - **Git 브랜치 및 커밋 규칙**:
   - 브랜치 흐름: `perf/*` -> `perf/master`(배포)
   - 커밋 메시지 프리픽스: `[feat]`, `[fix]`, `[docs]`, `[refactor]`, `[test]`, `[chore]`, `[perf]`.
+
+---
+
+## 7. 문서화 규칙 (Documentation Guidelines)
+
+- **디렉토리 안내서 (`docs/**/README.md`)**:
+  - `docs/` 하위 디렉토리가 추가될 때마다 해당 디렉토리의 역할과 작업별 참조 파일을 안내하는 `README.md`를 작성하고, `AGENTS.md`에 목록을 추가합니다.
+  - 상세 내용은 담지 않으며, 에이전트가 파일 열람 전 알아야 할 핵심과 작업별 파일 탐색 안내만 작성합니다.
+- **문서 목록**:
+  - `docs/load-test/`: 부하 테스트(`stress/`) 모듈 작업 가이드 및 파일 탐색 안내 (`docs/load-test/README.md`)
