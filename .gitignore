@@ -57,5 +57,5 @@ out/
 /src/main/resources/firebase/*.json
 
 /load-test/.env
-/load-test/key
+/load-test/.ssh
 /load-test/out
