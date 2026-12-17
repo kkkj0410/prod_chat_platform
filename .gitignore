@@ -58,3 +58,4 @@ out/
 
 /stress/.env
 /stress/key
+/stress/out
