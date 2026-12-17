@@ -10,7 +10,8 @@ FitBuddy 부하테스트용 가짜 데이터 CSV 생성기
    --members  N   : 가입 완료 활성 회원 수. 회원 도메인 크기를 결정.
                     (address / workout_time / term / image / token / favorite / feedback /
                      reward / DAU 통계 등이 이 값에 비례)
-                    생략하면 명세 비율(활성 10만 : 메시지 978만)로 자동 산출.
+                     기본값 312.5만 → member 테이블 전체(활성+미완료+탈퇴) 500만.
+                     (CONFIG의 active_members를 None으로 두면 명세 비율(활성 10만 : 메시지 978만)로 자동 산출)
 ■ 실행 예
    python generate_fake_data.py                              # 메시지 100만, 회원 자동
    python generate_fake_data.py --members 100000             # 메시지 100만, 활성 회원 10만
@@ -33,7 +34,7 @@ import pandas as pd
 # =====================================================================
 C = SimpleNamespace(
     target_msgs=1_000_000,   # chat_message 목표 건수
-    active_members=None,     # None → target_msgs / MSG_PER_ACTIVE_MEMBER
+    active_members=3_125_000,  # member 테이블 전체 500만 = 활성 312.5만 + 미완료 96만 + 탈퇴 91.5만 (None → target_msgs / MSG_PER_ACTIVE_MEMBER)
     out_dir="../out/data",
     seed=42,
     now="2026-11-16 12:00:00",  # 기준 시각 NOW (고정)
