@@ -115,6 +115,7 @@
   - 안내 대상 파일의 이름 변경, 경로 이동, 추가/삭제 등 변경이 발생하면 해당 `docs/**/README.md`에 즉시 반영하여 항상 최신 상태를 유지합니다. (별도 변경 이력 파일은 만들지 않고 Git 커밋으로 관리)
 - **문서 목록**:
   - `docs/load-test/`: 부하 테스트(`load-test/`) 모듈 작업 가이드 및 파일 탐색 안내 (`docs/load-test/README.md`)
+  - `docs/api/`: 부하 테스트 대상 API 상세 안내 (전체 API 목록 아님, `docs/api/README.md`)
   - `docs/diff/`: 개발자를 위한 일자별 변경 내역 및 작업 일지 가이드 (`docs/diff/README.md`)
   - `docs/diff/worklog/`: 일자별 데일리 작업 일지 보관 디렉터리 (`docs/diff/worklog/README.md`)
 - **개발자를 위한 일자별 작업 내역 기록 (`docs/diff/worklog/YYYY-MM-DD.md`)**:
