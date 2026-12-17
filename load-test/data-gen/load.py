@@ -23,7 +23,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pymysql
 
-HOST, PORT, USER, PASSWORD, DB = "localhost", 3307, "root", "1234", "perf"
+HOST = os.getenv("DB_HOST", "localhost")
+PORT = int(os.getenv("DB_PORT", 3308))
+USER = os.getenv("DB_USER", "root")
+PASSWORD = os.getenv("DB_PASSWORD", "1234")
+DB = os.getenv("DB_NAME", "perf")
 
 LOAD_ORDER = ["review_category", "review_tag", "report_reason", "member_withdraw_reason", "image", "banner", "member",
               "address", "workout_time", "term", "member_image", "workout_partner_request", "workout_partner", "chat_room",

@@ -22,7 +22,7 @@
 | **모의 데이터 생성 및 분포 수정** | `load-test/data-gen/data.py` | 38개 테이블 데이터 생성 로직 (건수, Zipf 인기도, 시간대/지역 가중치 등) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
-| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | `data.py` → `load.py` → `login.py` 순차 실행 헬퍼 |
+| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `data.py` → `load.py` → `login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰/방 목록 생성** | `load-test/data-gen/login.py` | Heavy(5%)/Normal(25%)/Light(70%) 계정 분할, HS256 JWT 및 상위 방 추출 (`login.csv` 생성) |
 | **메인 k6 부하 시나리오 수정** | `load-test/k6/script.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 |
 | **디버그/보조 k6 시나리오 확인** | `load-test/k6/script2.js`<br>`load-test/k6/demo-script.js`<br>`load-test/k6/demo-script2.js` | 10~100 RPS 램핑 디버깅 및 장기 램핑 테스트 시나리오 |
@@ -59,8 +59,8 @@
 - **`DB_URL` (RDS MySQL)**:
   - NHN Cloud VPC 내부망 전용 MySQL 인스턴스 (포트: 3306).
   - 공인 IP가 없으므로 외부에서 직접 접근할 수 없으며, 반드시 WAS 서버를 경유해야 합니다.
-- **공통 SSH 인증 키 (`load-test/key/*.pem`)**:
-  - `load-test/key/` 디렉터리에 위치한 단일 `.pem` 파일(`stress.pem`)로 WAS 서버와 K6 서버 모두 인증 및 접속합니다.
+- **공통 SSH 인증 키 (`load-test/.ssh/*.pem`)**:
+  - `load-test/.ssh/` 디렉터리에 위치한 단일 `.pem` 파일(`stress.pem`)로 WAS 서버와 K6 서버 모두 인증 및 접속합니다.
 
 ---
 
@@ -72,20 +72,21 @@ RDS MySQL(`DB_URL`)은 외부 공인 IP가 차단되어 있으므로, 데이터 
 - **원격 타깃**: `DB_URL:3306`
 
 ```bash
-# SSH 터널링 실행 명령어 (백그라운드 포트 포워딩)
-ssh -i load-test/key/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
+# 수동 SSH 터널링 실행 명령어 (필요 시)
+ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 ```
 
-### 2) 데이터 적재 파이프라인 자동화 흐름
-데이터 적재 자동화 시 아래의 순서로 인프라 터널링 및 데이터 주입이 이루어져야 합니다:
-1. **터널링 수립 확인**: 로컬 포트 `3308`이 열려있는지 확인하고, 미연결 시 `stress.pem`과 `BASE_IP`를 사용하여 SSH 터널링 프로세스 실행.
+### 2) 데이터 적재 파이프라인 자동화 흐름 (`data-gen-run.py`)
+`python load-test/script/data-gen-run.py` 실행 시 아래 순서로 인프라 터널링 및 데이터 주입이 원스톱 자동화됩니다:
+1. **터널링 자동 수립/확인**: 로컬 포트 `3308`이 열려있는지 확인하고, 미연결 시 `stress.pem`과 `BASE_IP`를 사용하여 백그라운드 SSH 터널링 프로세스를 실행 (바인딩 완료 대기).
 2. **합성 데이터 생성**: `python load-test/data-gen/data.py` (대용량 무결성 CSV 파일 생성).
 3. **고속 DB 적재**: `python load-test/data-gen/load.py` 실행 (로컬 `localhost:3308` 터널을 통해 RDS MySQL로 `LOAD DATA LOCAL INFILE` 고속 병렬 적재).
-4. **인증 토큰 발급 및 k6 동기화**: `python load-test/data-gen/login.py`로 `login.csv` 생성 후 K6 서버(`K6_IP`)로 파일 전송.
+4. **인증 토큰 발급 및 k6 동기화**: `python load-test/data-gen/login.py`로 `login.csv` 생성.
+5. **터널 안전 회수**: 파이프라인 완료(또는 예외 발생) 시 기동했던 SSH 터널 프로세스를 안전하게 종료 (`--no-tunnel` 옵션으로 터널 생략 가능).
 
 ---
 
 ## 5. 파일을 열어보기 전 알아야 할 핵심 사항
 1. **WAS 컨테이너 재시작 필수**: 이전 테스트 후 잔여 메모리/GC 상태를 초기화하여 공정한 환경을 보장하기 위해 부하 테스트 전 WAS 컨테이너 재시작이 필요합니다.
-2. **보안 주의 (`.gitignore`)**: `load-test/.env` 및 `load-test/key/stress.pem` 파일은 서버 접속 비밀키이므로 커밋하거나 외부에 노출하지 마십시오.
+2. **보안 주의 (`.gitignore`)**: `load-test/.env` 및 `load-test/.ssh/stress.pem` 파일은 서버 접속 비밀키이므로 커밋하거나 외부에 노출하지 마십시오.
 3. **독립된 Python 런타임**: 루트 Gradle 프로젝트와 독립된 Python >= 3.14 (`uv`) 환경을 사용합니다 (`load-test/pyproject.toml`).

@@ -1,7 +1,15 @@
+import os
 import re
 import pymysql
 
-DB = dict(host="localhost", port=3307, user="root", password="1234", database="perf", charset="utf8mb4")
+DB = dict(
+    host=os.getenv("DB_HOST", "localhost"),
+    port=int(os.getenv("DB_PORT", 3308)),
+    user=os.getenv("DB_USER", "root"),
+    password=os.getenv("DB_PASSWORD", "1234"),
+    database=os.getenv("DB_NAME", "perf"),
+    charset="utf8mb4"
+)
 
 # 컬럼 COMMENT/DEFAULT는 비교에 쓰지 않아서 뺐습니다. 이름, 타입, NULL 여부만 비교합니다.
 DDL = r"""
