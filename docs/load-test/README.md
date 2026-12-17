@@ -24,8 +24,7 @@
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
 | **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `data.py` → `load.py` → `login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰/방 목록 생성** | `load-test/data-gen/login.py` | Heavy(5%)/Normal(25%)/Light(70%) 계정 분할, HS256 JWT 및 상위 방 추출 (`login.csv` 생성) |
-| **메인 k6 부하 시나리오 수정** | `load-test/k6/script.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 |
-| **디버그/보조 k6 시나리오 확인** | `load-test/k6/script2.js`<br>`load-test/k6/demo-script.js`<br>`load-test/k6/demo-script2.js` | 10~100 RPS 램핑 디버깅 및 장기 램핑 테스트 시나리오 |
+| **채팅 조회 API k6 시나리오 확인/수정** | `load-test/k6/archive/GET_api_v1_chats_chatRoomId_messages.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 (보관용, 신규 스크립트는 `load-test/k6/`에 추가) |
 | **원격 k6 실행 및 로그 동기화** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | k6 서버로의 스크립트 전송, 원격 실행 및 로컬 결과 다운로드 자동화 |
 | **테스트 결과/로그 확인** | `load-test/out/result/` | `result-*.log` (RPS별 Latency, Error 요약표), `sample_*.log` (요청/응답 JSON 샘플) |
 | **인프라 및 모니터링 환경 확인** | `load-test/!read/readme.md` | 서버/DB 기동, Grafana(3000), Pinpoint(8079) 터널링 절차 |
@@ -55,7 +54,7 @@
   - VPC 내부망에 위치한 RDS MySQL에 접근하기 위한 SSH 터널링 게이트웨이(Bastion) 역할을 겸합니다.
 - **`K6_URL` / `K6_IP` (k6 부하 서버)**:
   - k6 런타임이 설치되어 있는 독립 부하 발생 서버.
-  - `script.js`에 따라 WAS 서버(`BASE_URL`)로 실제 RPS 부하를 발생시킵니다.
+  - 업로드된 k6 스크립트(원격 파일명 `script.js`)에 따라 WAS 서버(`BASE_URL`)로 실제 RPS 부하를 발생시킵니다.
 - **`DB_URL` (RDS MySQL)**:
   - NHN Cloud VPC 내부망 전용 MySQL 인스턴스 (포트: 3306).
   - 공인 IP가 없으므로 외부에서 직접 접근할 수 없으며, 반드시 WAS 서버를 경유해야 합니다.

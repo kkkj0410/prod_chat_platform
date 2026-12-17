@@ -12,7 +12,7 @@ if (-not $envVars["K6_IP"]) { throw "K6_IP가 .env에 없습니다." }
 
 
 $key   = Join-Path $root "..\.ssh\stress.pem"
-$src   = Join-Path $root "..\k6\script.js"
+$src   = Join-Path $root "..\k6\archive\GET_api_v1_chats_chatRoomId_messages.js"
 $dest  = Join-Path $root "..\k6\out\result"
 $host_ = "ubuntu@$($envVars['K6_IP'])"
 
