@@ -56,4 +56,5 @@ out/
 ### .json
 /src/main/resources/firebase/*.json
 
-/stress/
+/stress/.env
+/stress/key
