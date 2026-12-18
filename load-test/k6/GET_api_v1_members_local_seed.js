@@ -138,7 +138,7 @@ export const options = {
 };
 
 // =====================================================================
-// 데이터 로드 (login.csv: tier,email,member_id,accessToken,recent_rooms,other_rooms)
+// 데이터 로드 (login.csv: tier,email,member_id,accessToken — member_login.py 생성)
 // =====================================================================
 const users = new SharedArray('users', () => {
     const lines = open(LOGIN_CSV).split(/\r?\n/).filter((l) => l.trim() !== '');

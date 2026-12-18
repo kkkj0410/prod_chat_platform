@@ -19,12 +19,13 @@
 
 | 작업 목적 | 읽어야 할 파일 | 역할 및 내용 |
 | :--- | :--- | :--- |
-| **모의 데이터 분포 수정 / 메시지 기준 생성** | `load-test/data-gen/chat_message_data.py` | 38개 테이블 생성 로직 및 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `--messages`로 전체 규모 결정, 회원 수는 명세 비율(활성 10만 : 메시지 978만)로 자동 산출 |
-| **회원 수 기준 대용량 생성 (500만)** | `load-test/data-gen/member_data.py` | `--members`(활성, 기본 312.5만 → member 500만) 기준으로 채팅 도메인 역산. `chat_message_data.py`를 import해 분포 공유. TEXT 메시지·그 읽음 상태·notification은 생성 제외 (사유·예상 규모는 파일 상단 docstring) |
+| **회원 수 기준 대용량 생성 (500만)** | `load-test/data-gen/member_data.py` | `--members`(활성, 기본 312.5만 → member 500만) 기준으로 채팅 도메인 역산. `archive/chat_message_data.py`를 import해 분포 공유. TEXT 메시지·그 읽음 상태·notification은 생성 제외 (사유·예상 규모는 파일 상단 docstring) |
+| **모의 데이터 분포 수정** | `load-test/data-gen/archive/chat_message_data.py` | [보관] 메시지 기준 생성기이자 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `member_data.py`가 import하므로 분포 수정은 여기서 |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
-| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
-| **부하테스트 계정/토큰/방 목록 생성** | `load-test/data-gen/login.py` | Heavy(5%)/Normal(25%)/Light(70%) 계정 분할, HS256 JWT 및 상위 방 추출 (`login.csv` 생성) |
+| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
+| **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
+| **채팅 조회용 계정/방 목록 생성 (보관)** | `load-test/data-gen/archive/chat_message_login.py` | [보관] JWT + 회원별 최근 방(recent_rooms)/나머지 방(other_rooms) 추출. archive k6 채팅 조회 스크립트용 |
 | **주변 회원 조회 API k6 시나리오 확인/수정** | `load-test/k6/GET_api_v1_members_local_seed.js` | `GET /api/v1/members/local/{seed}` 대상 폐쇄형(VU 고정) 부하. 핵심 지표 goodput(초당 200+ok+`GOOD_MS` 이내 응답 수). 요청마다 새 seed, login.csv 전체 랜덤 선택. 필터: 70% 없음 / 30% FILTER_PRESETS 5종 31가지 조합 균등 랜덤(`NO_FILTER_RATE`로 비율 조정). 각 프리셋은 슬로우쿼리 탐지 목적으로 넓은 값 범위 적용 (age 20~30대, goal 상위 3개, style 4개, experience 전범위-13%, body ±2σ) |
 | **채팅 조회 API k6 시나리오 확인/수정** | `load-test/k6/archive/GET_api_v1_chats_chatRoomId_messages.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 (보관용, 신규 스크립트는 `load-test/k6/`에 추가) |
 | **원격 k6 실행 및 로그 동기화** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | k6 서버로의 스크립트 전송, 원격 실행 및 로컬 결과 다운로드 자동화 (`-Script`로 대상 스크립트, `-EnvArgs`로 k6 환경변수, `-Tag`로 결과 파일명 태그 지정) |
@@ -82,12 +83,12 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 1. **터널링 자동 수립/확인**: 로컬 포트 `3308`이 열려있는지 확인하고, 미연결 시 `stress.pem`과 `BASE_IP`를 사용하여 백그라운드 SSH 터널링 프로세스를 실행 (바인딩 완료 대기).
 2. **합성 데이터 생성**: `python load-test/data-gen/member_data.py` (회원 500만 기준 대용량 무결성 CSV 파일 생성).
 3. **고속 DB 적재**: `python load-test/data-gen/load.py` 실행 (로컬 `localhost:3308` 터널을 통해 RDS MySQL로 `LOAD DATA LOCAL INFILE` 고속 병렬 적재).
-4. **인증 토큰 발급 및 k6 동기화**: `python load-test/data-gen/login.py`로 `login.csv` 생성.
+4. **인증 토큰 발급 및 k6 동기화**: `python load-test/data-gen/member_login.py`로 `login.csv` 생성.
 5. **터널 안전 회수**: 파이프라인 완료(또는 예외 발생) 시 기동했던 SSH 터널 프로세스를 안전하게 종료 (`--no-tunnel` 옵션으로 터널 생략 가능).
 
 ---
 
-## 5. 데이터 시나리오 (`chat_message_data.py` 분포 / `member_data.py` 규모 / `login.py` 기준)
+## 5. 데이터 시나리오 (`archive/chat_message_data.py` 분포 / `member_data.py` 규모 / `member_login.py` 기준)
 
 > ★ 표시된 항목은 실측 데이터로 교체가 권장되는 플레이스홀더입니다.
 > 기준 시각: **2026-11-16 12:00:00** (고정), 운영 기간: **90일**, 랜덤 시드: **42**
@@ -102,7 +103,7 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 | 채팅 도메인 | 활성 회원 × 97.8 (가상 메시지) 기준 역산 | 활성 회원당 채팅방 약 8개. TEXT 메시지·notification은 생성 제외 |
 | 나머지 테이블 | 활성 회원 수에 비례 | 아래 각 군 참조 |
 
-`chat_message_data.py`(메시지 기준)로 생성하면 chat_message 100만 기준, 활성 회원 약 1만으로 축소 생성됩니다.
+`archive/chat_message_data.py`(메시지 기준)로 생성하면 chat_message 100만 기준, 활성 회원 약 1만으로 축소 생성됩니다.
 
 ---
 
@@ -255,7 +256,7 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 
 ---
 
-### 8) 부하 테스트 계정 등급 (`login.py`)
+### 8) 부하 테스트 계정 등급 (`member_data.py` 등급 부여 / `member_login.py` 계정 선택)
 
 활동 점수 = 파트너 요청 수(가중치 5) + 채팅 수(가중치 1) 정규화 합산 순위 기반 분할.
 

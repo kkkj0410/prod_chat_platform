@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FitBuddy 부하테스트용 가짜 데이터 CSV 생성기 (chat_message 기준)
+FitBuddy 부하테스트용 가짜 데이터 CSV 생성기 (chat_message 기준) [보관]
+  ※ 분포·비율 상수의 원본. ../member_data.py 가 이 파일을 import 해 사용하므로 상수 수정은 여기서 한다.
+  ※ 출력 기본값 out_dir="../out/data" 는 실행 위치 기준 (load-test/data-gen 에서 실행 시 load-test/out/data).
 =========================================================================
 ■ 크기 조절 노브 (아래 CONFIG 또는 CLI 인자)
    --messages N   : chat_message 목표 건수 (기본 1,000,000). 전체 데이터 크기를 결정.

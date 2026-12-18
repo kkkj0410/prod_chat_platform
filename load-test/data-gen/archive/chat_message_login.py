@@ -4,7 +4,8 @@
 load-test/out/data/member.csv 의 활성 회원(heavy/normal/light 이메일)으로 영구 accessToken(JWT, HS256)을 직접 생성하고,
 load-test/out/data/chat_room.csv, chat_participant.csv 로 회원별 채팅방 목록(최근 TOP_K개 / 나머지)을 만들어
 load-test/out/login/login.csv 한 파일에 저장한다. (경로는 이 파일 위치 기준이라 실행 위치와 무관)
-실행: python login.py  (인자 없음, 아래 설정만 수정)
+[보관] 채팅 조회 API(archive k6 스크립트)용. chat_message_data.py 출력 기준이며, 회원 기준 데이터에는 member_login.py 사용.
+실행: python chat_message_login.py  (인자 없음, 아래 설정만 수정)
 의존성: 표준 라이브러리만 사용
 """
 import base64
@@ -32,8 +33,8 @@ SECRET_IS_BASE64 = True         # 서버가 Base64 디코딩한 바이트로 서
 EXPIRE_MODE = "far"
 FAR_YEARS = 100
 
-_LOAD_TEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")   # 실행 위치와 무관하게 load-test 기준
-DATA_DIR = os.path.join(_LOAD_TEST_DIR, "out", "data")                            # member_data.py 출력 위치
+_LOAD_TEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")   # data-gen/archive → load-test
+DATA_DIR = os.path.join(_LOAD_TEST_DIR, "out", "data")                            # 데이터 생성기 출력 위치
 MEMBER_CSV = os.path.join(DATA_DIR, "member.csv")
 CHAT_ROOM_CSV = os.path.join(DATA_DIR, "chat_room.csv")
 CHAT_PART_CSV = os.path.join(DATA_DIR, "chat_participant.csv")

@@ -10,7 +10,7 @@
 
 ## 공통 규칙
 
-- **인증**: USER 권한 JWT 필요. `Authorization: Bearer <JWT>` (토큰은 `load-test/data-gen/login.py`가 만든 `login.csv` 사용).
+- **인증**: USER 권한 JWT 필요. `Authorization: Bearer <JWT>` (토큰은 `load-test/data-gen/member_login.py`가 만든 `login.csv` 사용).
 - **응답 래퍼**: `{ status, code, message, data }`
 - **페이지 응답**: `data = { content: [...], pagination: { page, size, totalElements, totalPages, hasNext, hasPrevious } }` (`page`는 1부터 시작)
 

@@ -7,9 +7,9 @@ FitBuddy 부하테스트용 가짜 데이터 CSV 생성기 (회원 수 기준)
    - member 전체 = 활성 + 가입 미완료 + 탈퇴 (62.5 : 19.2 : 18.3) = 활성 × 1.6 → 기본 500만.
    - 회원 도메인(address / workout_time / term / image / token / favorite / feedback / DAU 통계 등)은 활성 회원 수에 비례.
    - 채팅 도메인은 명세 비율(활성 10만 ↔ 메시지 978만)로 '가상' 메시지 규모(활성 × 97.8)를 잡고,
-     chat_message_data.py 와 같은 로직으로 partner_request → chat_room → workout_request → history → review 를 역산.
-   - 분포·비율 상수와 회원/마스터/저볼륨 테이블 생성 로직은 chat_message_data.py 를 import 해 그대로 사용한다.
-     (시나리오 수정은 chat_message_data.py 상수만 고치면 양쪽에 반영됨)
+     archive/chat_message_data.py 와 같은 로직으로 partner_request → chat_room → workout_request → history → review 를 역산.
+   - 분포·비율 상수와 회원/마스터/저볼륨 테이블 생성 로직은 archive/chat_message_data.py 를 import 해 그대로 사용한다.
+     (시나리오 수정은 archive/chat_message_data.py 상수만 고치면 양쪽에 반영됨)
 
 ■ 생성 제외 데이터 (기본값 member 500만 기준, 단일 테이블 20GB 초과 또는 그에 종속된 데이터)
    ┌────────────────────────────────┬──────────────────────────┬─────────────────────────────────────────┐
@@ -46,6 +46,7 @@ import time
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive"))   # 분포 원본은 archive 에 보관
 import chat_message_data as cd
 from chat_message_data import (DAY, HOUR, PR_ST, PR_CONTENT, PR_CONTENT_P, WR_ST, NOTICE_TYPES, NOTICE_TEXT,
                                UNREAD_BUCKETS)
