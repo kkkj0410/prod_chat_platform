@@ -18,19 +18,16 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 //   VU는 응답을 받아야 다음 요청을 보내므로, goodput은 서버가 낸 결과값이다.
 //   레벨마다 [워밍업(측정 제외) → 측정 → 쿨다운]
 //
+// 사용자 선택: login.csv 전체 배열에서 랜덤 선택 (heavy/normal/light 비율 자동 반영)
+// seed: 요청마다 새 seed 생성 (실제 사용 패턴 반영 — 화면 진입 시마다 seed 변경)
+//
 // 실행 예시
 //   k6 run GET_api_v1_members_local_seed.js
-//   k6 run -e SEED_MODE=miss GET_api_v1_members_local_seed.js
 //   k6 run -e LEVELS=10,50,100 -e MEASURE_S=60 GET_api_v1_members_local_seed.js
 //   k6 run -e FILTER=age,goal GET_api_v1_members_local_seed.js
 //   k6 run -e BASE_URL=http://localhost:8080 GET_api_v1_members_local_seed.js
 //   샘플 로그: k6 run --log-output=file=sample.log --log-format=json ...
 //   샘플 로그 끄기: -e SAMPLE_PER_VU=0 -e SAMPLE_RATE=0
-//
-// SEED_MODE
-//   hit  : 사용자 풀(USER_POOL)의 회원별 고정 seed로 page=1..SCROLL_PAGES 스크롤 (Redis seed 캐시 히트)
-//          * seed 캐시 TTL은 30분. 전체 실행이 길어지면 일부 요청이 다시 미스가 될 수 있다.
-//   miss : 요청마다 새 seed, page=1만 호출 (Redis seed 캐시 미스)
 //
 // FILTER (쉼표 구분, 기본 없음): age, style, goal, experience, body
 // =====================================================================
@@ -40,13 +37,6 @@ const RESULT_FILE = __ENV.RESULT_FILE || ''; // 비우면 result-members-local-{
 const TIMEOUT = __ENV.TIMEOUT || '3s';
 
 // ---- 시나리오 설정 ----
-const SEED_MODE = (__ENV.SEED_MODE || 'hit').toLowerCase(); // hit | miss
-if (SEED_MODE !== 'hit' && SEED_MODE !== 'miss') {
-    throw new Error(`SEED_MODE must be hit or miss (got: ${SEED_MODE})`);
-}
-const SCROLL_PAGES = parseInt(__ENV.SCROLL_PAGES || '3'); // hit 모드: iteration당 조회 페이지 수
-const USER_POOL = parseInt(__ENV.USER_POOL || '100');     // hit 모드: seed를 고정해 재사용할 회원 수
-const BASE_SEED = parseInt(__ENV.BASE_SEED || '1762798279123'); // hit 모드 seed = BASE_SEED + memberId
 const PAGE_SIZE = parseInt(__ENV.SIZE || '10');
 const RADIUS_KM = parseInt(__ENV.RADIUS_KM || '5');
 const THINK_MS = parseInt(__ENV.THINK_MS || '0'); // 요청 사이 대기 (0 = 응답 즉시 다음 요청)
@@ -140,7 +130,7 @@ const users = new SharedArray('users', () => {
     lines.shift(); // header
     return lines.map((line) => {
         const cols = line.split(',');
-        return { memberId: parseInt(cols[2]), token: cols[3] };
+        return { tier: cols[0], memberId: parseInt(cols[2]), token: cols[3] };
     });
 });
 
@@ -159,7 +149,6 @@ const errCounters = {
 };
 
 let sampledCount = 0; // VU별 샘플 기록 횟수
-let hitPool = null;   // VU별 hit 모드 사용자 풀 (지연 생성)
 
 // =====================================================================
 // 유틸
@@ -191,18 +180,7 @@ function currentPhase() {
     return 'drain';
 }
 
-// 사용자 풀: 전체 회원에서 균등 간격으로 USER_POOL명 추출 (등급 편향 방지)
-function getHitPool() {
-    if (hitPool === null) {
-        const n = Math.max(1, Math.min(USER_POOL, users.length));
-        const stride = Math.max(1, Math.floor(users.length / n));
-        hitPool = [];
-        for (let i = 0; i < n; i++) hitPool.push(users[i * stride]);
-    }
-    return hitPool;
-}
-
-function newMissSeed() {
+function generateSeed() {
     // Long 범위 및 JS 정수 정밀도(2^53) 이내: epoch(ms) * 1000 + 난수
     return Date.now() * 1000 + Math.floor(Math.random() * 1000);
 }
@@ -226,7 +204,6 @@ function logSample(info) {
             scenario: exec.scenario.name,
             vu: exec.vu.idInTest,
             phase,
-            seedMode: SEED_MODE,
             ok,
             good,
             request: { method: 'GET', url, seed, page },
@@ -293,30 +270,16 @@ function think() {
 }
 
 // =====================================================================
-// 1 iteration
-//   hit  : 회원 1명(고정 seed)으로 page=1..SCROLL_PAGES 순차 조회
-//   miss : 새 seed로 page=1 한 번 조회
+// 1 iteration: 전체 users에서 랜덤 선택, 새 seed로 page=1 호출
+//   - login.csv의 heavy/normal/light 비율이 그대로 반영됨
+//   - 화면 진입 시마다 seed가 바뀌는 실제 사용 패턴 반영
 // =====================================================================
 export default function () {
-    if (SEED_MODE === 'hit') {
-        const pool = getHitPool();
-        const user = pool[Math.floor(Math.random() * pool.length)];
-        const seed = BASE_SEED + user.memberId;
-
-        for (let page = 1; page <= SCROLL_PAGES; page++) {
-            const phase = currentPhase();
-            if (phase === 'drain') break;
-            const { ok, hasNext } = callApi(user, seed, page, phase);
-            if (!ok || !hasNext) break;
-            think();
-        }
-    } else {
-        const phase = currentPhase();
-        if (phase === 'drain') return;
-        const user = users[Math.floor(Math.random() * users.length)];
-        callApi(user, newMissSeed(), 1, phase);
-        think();
-    }
+    const phase = currentPhase();
+    if (phase === 'drain') return;
+    const user = users[Math.floor(Math.random() * users.length)];
+    callApi(user, generateSeed(), 1, phase);
+    think();
 }
 
 // =====================================================================
@@ -472,8 +435,8 @@ export function handleSummary(data) {
     const lines = rows.map((r) => Object.values(r).join(' | '));
     const table = [
         '=========== RESULT BY VUS (measure phase only, closed model) ===========',
-        `base_url=${BASE_URL}  seed_mode=${SEED_MODE}  filter=${FILTERS.length ? FILTERS.join('+') : 'none'}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}`,
-        `scroll_pages=${SEED_MODE === 'hit' ? SCROLL_PAGES : 1}  user_pool=${SEED_MODE === 'hit' ? USER_POOL : 'all'}  think=${THINK_MS}ms  timeout=${TIMEOUT}`,
+        `base_url=${BASE_URL}  filter=${FILTERS.length ? FILTERS.join('+') : 'none'}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}`,
+        `users=${users.length}  think=${THINK_MS}ms  timeout=${TIMEOUT}`,
         `warmup=${WARMUP_S}s  measure=${MEASURE_S}s  cooldown=${COOLDOWN_S}s`,
         `goodput = (HTTP 200 && code=ok && duration<=${GOOD_MS}ms) responses / ${MEASURE_S}s`,
         header,
@@ -498,9 +461,9 @@ export function handleSummary(data) {
 
     const report = `finished_at: ${new Date().toISOString()}\n` + table + '\n' + textSummary(data, { indent: ' ', enableColors: false });
 
-    // 파일명: result-members-local-{mode}-YYYYMMDD_HHmmss.log (TZ_OFFSET_H 기준 시각)
+    // 파일명: result-members-local-YYYYMMDD_HHmmss.log (TZ_OFFSET_H 기준 시각)
     const stamp = fmtTime(endMs).replace(/[-:]/g, '').replace(' ', '_');
-    const resultFile = RESULT_FILE || `result-members-local-${SEED_MODE}-${stamp}.log`;
+    const resultFile = RESULT_FILE || `result-members-local-${stamp}.log`;
 
     return {
         stdout: '\n' + report + `\n[saved] ${resultFile}\n`,
