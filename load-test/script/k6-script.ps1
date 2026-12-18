@@ -1,3 +1,13 @@
+﻿# 사용 예)
+#   .\k6-script.ps1                                              # 기본 스크립트(주변 회원 조회), SEED_MODE=hit
+#   .\k6-script.ps1 -EnvArgs SEED_MODE=miss -Tag miss            # 환경변수 전달 + 결과 파일명 태그
+#   .\k6-script.ps1 -Script archive\GET_api_v1_chats_chatRoomId_messages.js
+param(
+    [string]$Script = "GET_api_v1_members_local_seed.js",   # load-test\k6 기준 상대경로
+    [string[]]$EnvArgs = @(),                                # k6 -e 로 전달할 KEY=VALUE 목록
+    [string]$Tag = ""                                        # 결과/샘플 로그 파일명에 붙일 태그
+)
+
 $root = $PSScriptRoot                                  # 이 ps1이 있는 폴더
 $envFile = Join-Path $root "..\.env"                   # 루트(load-test)에 두면 Join-Path $root ".env"
 
@@ -12,7 +22,8 @@ if (-not $envVars["K6_IP"]) { throw "K6_IP가 .env에 없습니다." }
 
 
 $key   = Join-Path $root "..\.ssh\stress.pem"
-$src   = Join-Path $root "..\k6\archive\GET_api_v1_chats_chatRoomId_messages.js"
+$src   = Join-Path $root "..\k6\$Script"
+if (-not (Test-Path $src)) { throw "스크립트를 찾을 수 없습니다: $src" }
 $dest  = Join-Path $root "..\k6\out\result"
 $host_ = "ubuntu@$($envVars['K6_IP'])"
 
@@ -23,14 +34,18 @@ scp -i $key $src "${host_}:~/k6/script.js"
 $remoteCmd = @'
 cd ~/k6
 mkdir -p result
-ts=$(date +%Y%m%d_%H%M%S)
+ts=$(date +%Y%m%d_%H%M%S)__TAG__
 k6 run \
   -e LOGIN_CSV=/home/ubuntu/k6/login/login.csv \
+  __EXTRA_ENV__ \
   -e RESULT_FILE=result/result-$ts.log \
   --log-output="file=./result/sample_$ts.log" \
   --log-format=json \
   script.js
 '@ -replace "`r", ""
+$extraEnv = ($EnvArgs | ForEach-Object { "-e $_" }) -join " "
+$tagSuffix = if ($Tag) { "_$Tag" } else { "" }
+$remoteCmd = $remoteCmd.Replace('__EXTRA_ENV__', $extraEnv).Replace('__TAG__', $tagSuffix)
 
 ssh -t -i $key $host_ $remoteCmd
 
