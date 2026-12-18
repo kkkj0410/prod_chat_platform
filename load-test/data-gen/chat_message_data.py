@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FitBuddy 부하테스트용 가짜 데이터 CSV 생성기
+FitBuddy 부하테스트용 가짜 데이터 CSV 생성기 (chat_message 기준)
 =========================================================================
 ■ 크기 조절 노브 (아래 CONFIG 또는 CLI 인자)
-   --messages N   : chat_message 목표 건수 (기본 1,000,000). 채팅 도메인 크기를 결정.
+   --messages N   : chat_message 목표 건수 (기본 1,000,000). 전체 데이터 크기를 결정.
                     (partner_request / chat_room / workout_request / history / review /
                      notification 등은 이 값에 맞춰 역산됨)
    --members  N   : 가입 완료 활성 회원 수. 회원 도메인 크기를 결정.
                     (address / workout_time / term / image / token / favorite / feedback /
                      reward / DAU 통계 등이 이 값에 비례)
-                     기본값 312.5만 → member 테이블 전체(활성+미완료+탈퇴) 500만.
-                     (CONFIG의 active_members를 None으로 두면 명세 비율(활성 10만 : 메시지 978만)로 자동 산출)
+                     기본값 None → 명세 비율(활성 10만 : 메시지 978만)로 --messages에서 자동 산출.
+                     직접 지정하면 회원 수와 채팅 규모의 비율이 명세와 어긋나므로 주의.
+                     (회원 수 기준 대용량 생성은 member_data.py 사용)
 ■ 실행 예
-   python generate_fake_data.py                              # 메시지 100만, 회원 자동
-   python generate_fake_data.py --members 100000             # 메시지 100만, 활성 회원 10만
-   python generate_fake_data.py --messages 5000000 --out ./big
+   python chat_message_data.py                               # 메시지 100만, 활성 회원 약 1만(자동)
+   python chat_message_data.py --messages 5000000 --out ./big
 ■ 의존성: python>=3.9, numpy, pandas>=1.5
 ■ 출력: <out>/*.csv (헤더 포함, NULL = \\N, 불리언 = 0/1) + <out>/load_data.sql
 =========================================================================
@@ -34,7 +34,7 @@ import pandas as pd
 # =====================================================================
 C = SimpleNamespace(
     target_msgs=1_000_000,   # chat_message 목표 건수
-    active_members=3_125_000,  # member 테이블 전체 500만 = 활성 312.5만 + 미완료 96만 + 탈퇴 91.5만 (None → target_msgs / MSG_PER_ACTIVE_MEMBER)
+    active_members=None,     # None → target_msgs / MSG_PER_ACTIVE_MEMBER (명세 비율 유지)
     out_dir="../out/data",
     seed=42,
     now="2026-11-16 12:00:00",  # 기준 시각 NOW (고정)
@@ -1187,7 +1187,10 @@ def assign_load_tier(X):
     활성 회원 이메일을 heavy1.. / normal1.. / light1.. 로 만들고 프로파일 CSV도 출력."""
     P, NA = X["P"], M.NA
     pr_cnt = np.bincount(P.pr["s"], minlength=NA).astype(float)     # 파트너 요청 보낸 수
-    ch_cnt = np.bincount(X["chat_m"], minlength=NA).astype(float)   # chat_message 기준 (NOTICE 포함)
+    if "chat_cnt" in X:                                             # member_data.py: TEXT 행 없이 건수만 전달
+        ch_cnt = X["chat_cnt"].astype(float)
+    else:
+        ch_cnt = np.bincount(X["chat_m"], minlength=NA).astype(float)   # chat_message 기준 (NOTICE 포함)
 
     wsum = W_PARTNER + W_CHAT
     act = (W_PARTNER * pr_cnt / max(pr_cnt.sum(), 1) + W_CHAT * ch_cnt / max(ch_cnt.sum(), 1)) / wsum

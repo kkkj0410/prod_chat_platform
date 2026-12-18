@@ -3,7 +3,7 @@
 """
 부하 테스트 데이터 준비 통합 실행기
 1. 로컬 3308 포트 SSH 터널링 자동 수립 (load-test/.ssh/stress.pem, BASE_IP, DB_URL)
-2. data.py  (합성 데이터 CSV 생성)
+2. member_data.py  (회원 500만 기준 합성 데이터 CSV 생성)
 3. load.py  (localhost:3308 터널 통해 MySQL 고속 적재)
 4. login.py (JWT 토큰 및 채팅방 목록 생성 -> login.csv)
 5. 완료 후 터널 자동 안전 종료
@@ -23,7 +23,7 @@ ENV_FILE = LOAD_TEST_DIR / ".env"
 KEY_FILE = LOAD_TEST_DIR / ".ssh" / "stress.pem"
 LOCAL_PORT = 3308
 
-SCRIPTS = ["../data-gen/data.py", "../data-gen/load.py", "../data-gen/login.py"]
+SCRIPTS = ["../data-gen/member_data.py","../data-gen/load.py", "../data-gen/login.py"]
 
 
 def load_env(env_path: Path) -> dict[str, str]:
