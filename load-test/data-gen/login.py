@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-./out/member.csv 의 활성 회원(heavy/normal/light 이메일)으로 영구 accessToken(JWT, HS256)을 직접 생성하고,
-./out/chat_room.csv, ./out/chat_participant.csv 로 회원별 채팅방 목록(최근 TOP_K개 / 나머지)을 만들어
-./login/login.csv 한 파일에 저장한다.
+load-test/out/data/member.csv 의 활성 회원(heavy/normal/light 이메일)으로 영구 accessToken(JWT, HS256)을 직접 생성하고,
+load-test/out/data/chat_room.csv, chat_participant.csv 로 회원별 채팅방 목록(최근 TOP_K개 / 나머지)을 만들어
+load-test/out/login/login.csv 한 파일에 저장한다. (경로는 이 파일 위치 기준이라 실행 위치와 무관)
 실행: python login.py  (인자 없음, 아래 설정만 수정)
 의존성: 표준 라이브러리만 사용
 """
@@ -32,16 +32,18 @@ SECRET_IS_BASE64 = True         # 서버가 Base64 디코딩한 바이트로 서
 EXPIRE_MODE = "far"
 FAR_YEARS = 100
 
-MEMBER_CSV = "../out/result/member.csv"
-CHAT_ROOM_CSV = "../out/result/chat_room.csv"
-CHAT_PART_CSV = "../out/result/chat_participant.csv"
+_LOAD_TEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")   # 실행 위치와 무관하게 load-test 기준
+DATA_DIR = os.path.join(_LOAD_TEST_DIR, "out", "data")                            # member_data.py 출력 위치
+MEMBER_CSV = os.path.join(DATA_DIR, "member.csv")
+CHAT_ROOM_CSV = os.path.join(DATA_DIR, "chat_room.csv")
+CHAT_PART_CSV = os.path.join(DATA_DIR, "chat_participant.csv")
 TOP_K = 3                       # 최근 방 개수 (last_message_at 내림차순 상위 K개)
 EMAIL_DOMAIN = "email.com"
 PICK_MODE = "random"            # "random"(권장) / "sequential"
 SEED = 42
 
-OUT_DIR = "../out/login"
-OUT_FILE = f"{OUT_DIR}/login.csv"
+OUT_DIR = os.path.join(_LOAD_TEST_DIR, "out", "login")
+OUT_FILE = os.path.join(OUT_DIR, "login.csv")
 # =====================================================================
 
 EMAIL_RE = re.compile(r"^(heavy|normal|light)(\d+)@" + re.escape(EMAIL_DOMAIN) + r"$")

@@ -4,11 +4,11 @@
 CSV -> MySQL 고속 적재기 (LOAD DATA LOCAL INFILE, 테이블 병렬 적재)
 
 사용 예
-  python load_csv.py                                  # ./out 의 모든 CSV 적재
-  python load_csv.py member address                   # 테이블명으로 지정
-  python load_csv.py out/chat_message.csv             # 파일 경로로 지정
-  python load_csv.py --truncate --workers 6           # 적재 전 비우고 6개 병렬
-  python load_csv.py --dir ./big
+  python load.py                                      # load-test/out/data 의 모든 CSV 적재
+  python load.py member address                       # 테이블명으로 지정
+  python load.py ../out/data/chat_message.csv         # 파일 경로로 지정
+  python load.py --truncate --workers 6               # 적재 전 비우고 6개 병렬
+  python load.py --dir ./big
 
 의존성: pip install pymysql
 """
@@ -28,6 +28,7 @@ PORT = int(os.getenv("DB_PORT", 3308))
 USER = os.getenv("DB_USER", "root")
 PASSWORD = os.getenv("DB_PASSWORD", "1234")
 DB = os.getenv("DB_NAME", "perf")
+DEFAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "out", "data")   # member_data.py 출력 위치
 
 LOAD_ORDER = ["review_category", "review_tag", "report_reason", "member_withdraw_reason", "image", "banner", "member",
               "address", "workout_time", "term", "member_image", "workout_partner_request", "workout_partner", "chat_room",
@@ -107,7 +108,7 @@ def resolve(args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("targets", nargs="*", help="테이블명 또는 CSV 경로 (생략 시 폴더 전체)")
-    ap.add_argument("--dir", default="./out")
+    ap.add_argument("--dir", default=DEFAULT_DIR, help="CSV 폴더 (기본: load-test/out/data, 실행 위치와 무관)")
     ap.add_argument("--workers", type=int, default=4, help="병렬 적재 연결 수")
     ap.add_argument("--truncate", action="store_true", help="적재 전 TRUNCATE")
     ap.add_argument("--no-wipe", action="store_true", help="기본은 적재 전 perf 스키마 전체 삭제. 이 옵션이면 삭제 생략")
