@@ -24,12 +24,14 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 // 실행 예시
 //   k6 run GET_api_v1_members_local_seed.js
 //   k6 run -e LEVELS=10,50,100 -e MEASURE_S=60 GET_api_v1_members_local_seed.js
-//   k6 run -e FILTER=age,goal GET_api_v1_members_local_seed.js
 //   k6 run -e BASE_URL=http://localhost:8080 GET_api_v1_members_local_seed.js
+//   k6 run -e NO_FILTER_RATE=0.8 GET_api_v1_members_local_seed.js
 //   샘플 로그: k6 run --log-output=file=sample.log --log-format=json ...
 //   샘플 로그 끄기: -e SAMPLE_PER_VU=0 -e SAMPLE_RATE=0
 //
-// FILTER (쉼표 구분, 기본 없음): age, style, goal, experience, body
+// 필터 분배 (NO_FILTER_RATE 기본 0.7):
+//   70% → 필터 없음 (radiusKm=5, size=10, page=1 기본값만 적용)
+//   30% → FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(31가지) 중 균등 랜덤 선택
 // =====================================================================
 const BASE_URL = __ENV.BASE_URL || 'http://133.186.152.116';
 const LOGIN_CSV = __ENV.LOGIN_CSV || '../out/login/login.csv'; // 이 스크립트 기준 상대경로
@@ -49,14 +51,21 @@ const FILTER_PRESETS = {
     experience: ['minWorkoutExperience=UNDER_ONE_YEAR', 'maxWorkoutExperience=FOUR_TO_SIX_YEARS'],
     body: ['minHeight=160', 'maxHeight=185', 'minWeight=50', 'maxWeight=90'],
 };
-const FILTERS = (__ENV.FILTER || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-FILTERS.forEach((f) => {
-    if (!FILTER_PRESETS[f]) throw new Error(`unknown FILTER: ${f} (allowed: ${Object.keys(FILTER_PRESETS).join(', ')})`);
-});
-const FILTER_QS = FILTERS.reduce((acc, f) => acc.concat(FILTER_PRESETS[f]), []);
+const NO_FILTER_RATE = parseFloat(__ENV.NO_FILTER_RATE || '0.7'); // 필터 없는 요청 비율 (기본 70%)
+
+// FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(2^5 - 1 = 31가지) 미리 생성
+const FILTER_KEYS = Object.keys(FILTER_PRESETS);
+const FILTER_COMBOS = [];
+for (let mask = 1; mask < (1 << FILTER_KEYS.length); mask++) {
+    const qs = [];
+    FILTER_KEYS.forEach((k, i) => { if (mask & (1 << i)) qs.push(...FILTER_PRESETS[k]); });
+    FILTER_COMBOS.push(qs);
+}
+
+function pickFilterQS() {
+    if (Math.random() < NO_FILTER_RATE) return [];
+    return FILTER_COMBOS[Math.floor(Math.random() * FILTER_COMBOS.length)];
+}
 
 // ---- VU 레벨 ----
 const LEVELS = (__ENV.LEVELS || '10,25,50,100,150,200').split(',').map((s) => parseInt(s.trim()));
@@ -221,8 +230,8 @@ function logSample(info) {
 }
 
 // 요청 1건 수행 + 지표 집계. 반환: { ok, hasNext }
-function callApi(user, seed, page, phase) {
-    const qs = [`page=${page}`, `size=${PAGE_SIZE}`, `radiusKm=${RADIUS_KM}`].concat(FILTER_QS).join('&');
+function callApi(user, seed, page, phase, filterQS) {
+    const qs = [`page=${page}`, `size=${PAGE_SIZE}`, `radiusKm=${RADIUS_KM}`].concat(filterQS).join('&');
     const url = `${BASE_URL}/api/v1/members/local/${seed}?${qs}`;
     const sc = exec.scenario.name;
     const tags = { scenario: sc, phase };
@@ -278,7 +287,7 @@ export default function () {
     const phase = currentPhase();
     if (phase === 'drain') return;
     const user = users[Math.floor(Math.random() * users.length)];
-    callApi(user, generateSeed(), 1, phase);
+    callApi(user, generateSeed(), 1, phase, pickFilterQS());
     think();
 }
 
@@ -435,7 +444,7 @@ export function handleSummary(data) {
     const lines = rows.map((r) => Object.values(r).join(' | '));
     const table = [
         '=========== RESULT BY VUS (measure phase only, closed model) ===========',
-        `base_url=${BASE_URL}  filter=${FILTERS.length ? FILTERS.join('+') : 'none'}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}`,
+        `base_url=${BASE_URL}  no_filter_rate=${NO_FILTER_RATE}  filter_combos=${FILTER_COMBOS.length}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}`,
         `users=${users.length}  think=${THINK_MS}ms  timeout=${TIMEOUT}`,
         `warmup=${WARMUP_S}s  measure=${MEASURE_S}s  cooldown=${COOLDOWN_S}s`,
         `goodput = (HTTP 200 && code=ok && duration<=${GOOD_MS}ms) responses / ${MEASURE_S}s`,
