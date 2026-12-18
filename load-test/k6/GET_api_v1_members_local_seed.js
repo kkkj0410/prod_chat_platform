@@ -45,11 +45,17 @@ const THINK_MS = parseInt(__ENV.THINK_MS || '0'); // 요청 사이 대기 (0 = �
 
 // ---- 필터 ----
 const FILTER_PRESETS = {
-    age: ['age=TWENTIES_EARLY', 'age=TWENTIES_MID', 'age=TWENTIES_LATE'],
-    style: ['workoutStyle=CARDIO', 'workoutStyle=STRENGTH'],
-    goal: ['workoutGoal=WEIGHT_LOSS', 'workoutGoal=STRENGTH_GAIN'],
-    experience: ['minWorkoutExperience=UNDER_ONE_YEAR', 'maxWorkoutExperience=FOUR_TO_SIX_YEARS'],
-    body: ['minHeight=160', 'maxHeight=185', 'minWeight=50', 'maxWeight=90'],
+    // 20대+30대 OR: 데이터의 ~86% 커버
+    age: ['age=TWENTIES_EARLY', 'age=TWENTIES_MID', 'age=TWENTIES_LATE',
+          'age=THIRTIES_EARLY', 'age=THIRTIES_MID', 'age=THIRTIES_LATE'],
+    // 상위 3개 목표 OR: 데이터의 ~70% 커버
+    goal: ['workoutGoal=WEIGHT_LOSS', 'workoutGoal=STRENGTH_GAIN', 'workoutGoal=HEALTH_MAINTENANCE'],
+    // 4개 스타일 OR (★ 실측 미확보, 넓게 커버)
+    style: ['workoutStyle=CARDIO', 'workoutStyle=STRENGTH', 'workoutStyle=TENSION', 'workoutStyle=BALANCE'],
+    // 경력 하위 87% 범위 (OVER_SEVEN_YEARS 13% 제외 — 전범위는 필터 없는것과 동일)
+    experience: ['minWorkoutExperience=JUST_STARTED', 'maxWorkoutExperience=FOUR_TO_SIX_YEARS'],
+    // 신체 남(174±6σ)·여(161±5σ) 각 ±2σ 수준
+    body: ['minHeight=155', 'maxHeight=190', 'minWeight=45', 'maxWeight=100'],
 };
 const NO_FILTER_RATE = parseFloat(__ENV.NO_FILTER_RATE || '0.7'); // 필터 없는 요청 비율 (기본 70%)
 
