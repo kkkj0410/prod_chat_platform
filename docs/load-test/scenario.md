@@ -147,6 +147,7 @@
 
 - TEXT: 1~10자 40% / 11~40자 40% / 41~200자 17% / 201~1,000자 3% `[T3-06]`
 - WR과 NOTICE: NULL이나 짧은 템플릿 `[T3-16]`
+- WORKOUT_REQUEST 메시지의 발신자는 해당 방 참여자입니다. `[T3-09]`
 - `send_at = created_at` `[T3-07]`
 - NOTICE는 `member_id`가 NULL입니다. `[T3-08]`
 - `chat_room.last_message_at`은 방의 최신 `send_at`입니다. 메시지가 없으면 NULL입니다. `[T3-10]`
@@ -167,6 +168,7 @@
 - PENDING은 24시간 이내 요청에서만 나옵니다. 무응답(PENDING+EXPIRE=26%) 중 최근 24시간 비중이 4/26이 되도록 시각 분포를 맞춥니다. `[T4-03]`
 - ACCEPT는 `scheduled_at`이 아직 안 지난 요청에서만 나옵니다. 수락 경로(COMPLETE+ACCEPT 46%) 중 28%이므로 위 `scheduled_at` 지연 분포로 맞춥니다. 오래된 ACCEPT를 허용하면 앱이 실제로 그런지 먼저 확인하세요. `[T4-04]`
 - EXPIRE와 CANCEL은 수락 전에만 일어납니다. `[T4-09]`
+- 요청자(`from_member_id`)와 받는 사람(`to_member_id`)은 해당 채팅방의 두 참여자입니다. `[T4-05]`
 - `location`은 거주 구 기반 장소 풀(구당 30~50개)을 Zipf로 고릅니다. `[T4-06]`
 
 **workout_request_snapshot**
@@ -201,21 +203,21 @@
 
 | type | 행 수 | 비중 |
 | --- | --- | --- |
-| WORKOUT_PARTNER_REQUEST (수신자) | 100만 | 26.7% |
-| WORKOUT_PARTNER_ACCEPT (양측) | 70만 | 18.7% |
-| WORKOUT_PARTNER_REJECT (신청자) | 15만 | 4.0% |
-| WORKOUT_REQUEST (수신자) | 48만 | 12.8% |
-| WORKOUT_REQUEST_ACCEPT (양측) | 44만 | 11.7% |
-| WORKOUT_REQUEST_REJECT (거절·취소·만료 양측) | 48만 | 12.8% |
-| WORKOUT_COMPLETE (양측) | 32만 | 8.5% |
-| REVIEW_RECEIVE (수신자) | 5만 | 1.3% |
-| REVIEW_REQUEST (미작성자) | 13만 | 3.5% |
+| WORKOUT_PARTNER_REQUEST (수신자) | 100만 | 26.7% `[T6-02]` `[T6-03]` |
+| WORKOUT_PARTNER_ACCEPT (양측) | 70만 | 18.7% `[T6-02]` `[T6-03]` |
+| WORKOUT_PARTNER_REJECT (신청자) | 15만 | 4.0% `[T6-02]` `[T6-03]` |
+| WORKOUT_REQUEST (수신자) | 48만 | 12.8% `[T6-02]` `[T6-03]` |
+| WORKOUT_REQUEST_ACCEPT (양측) | 44만 | 11.7% `[T6-02]` `[T6-03]` |
+| WORKOUT_REQUEST_REJECT (거절·취소·만료 양측) | 48만 | 12.8% `[T6-02]` `[T6-03]` |
+| WORKOUT_COMPLETE (양측) | 32만 | 8.5% `[T6-02]` `[T6-03]` |
+| REVIEW_RECEIVE (수신자) | 5만 | 1.3% `[T6-02]` `[T6-03]` |
+| REVIEW_REQUEST (미작성자) | 13만 | 3.5% `[T6-02]` `[T6-03]` |
 
-- 파트너 취소와 만료는 알림이 없습니다.
-- 운동 요청 거절·취소·만료를 REJECT 타입 하나로 묶은 건 가정입니다(타입이 9개뿐이라서). 별도 타입이 있으면 분리하세요.
-- `sent_at`은 이벤트 시각입니다.
-- 읽음률은 24시간 이내 40% / 1~7일 75% / 7일+ 95%이고, `deleted_at`은 0%입니다.
-- 인기 회원이 받는 알림은 요청 수에 비례해 자연히 몰립니다.
+- 파트너 취소와 만료는 알림이 없습니다. `[T6-04]`
+- 운동 요청 거절·취소·만료를 REJECT 타입 하나로 묶은 건 가정입니다(타입이 9개뿐이라서). 별도 타입이 있으면 분리하세요. `[T6-03]`
+- `sent_at`은 이벤트 시각입니다. `[T6-05]`
+- 읽음률은 24시간 이내 40% / 1~7일 75% / 7일+ 95%이고, `deleted_at`은 0%입니다. `[T6-06]`
+- 인기 회원이 받는 알림은 요청 수에 비례해 자연히 몰립니다. `[T6-07]`
 
 ### 7. 나머지 테이블 (저볼륨·운영성)
 
@@ -231,18 +233,19 @@
 | banner | 1~3 | APP_FEEDBACK 1개 ACTIVE `[T7-16]` |
 | banner_dismiss_log, recommendation_app_feedback_dismiss_log | 대상 회원의 40% / 30% | `expires_at`은 created + 7일(정책값으로 교체) `[T7-17]` |
 | app_feedback | 가입 완료 회원의 5% | rating 5점 40 / 4점 30 / 3점 15 / 2점 8 / 1점 7. coupon_status NOT_ELIGIBLE 20 / PENDING 30 / ISSUED 50. NOT_ELIGIBLE이면 phone_number NULL, `is_privacy_agreed=false` `[T7-18]` `[T7-19]` |
-| workout_reward_claim | 자격 회원의 20% | 임계값은 운동 완료 3회와 5회: 3회 달성 시 1회, 5회 달성 시 1회 더 신청 가능(회원당 최대 2행). `workout_count`는 달성한 임계값(3 또는 5)이고 회원의 실제 완료 수 이하. coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5. status PENDING 25 / ISSUED 75 `[T7-20]` `[T7-21]` |
+| workout_reward_claim | 자격 회원의 20% | 임계값은 운동 완료 3회와 5회: 3회 달성 시 1회, 5회 달성 시 1회 더 신청 가능(회원당 최대 2행). 완료 수는 같은 파트너가 아니라 모든 파트너와의 완료 합계입니다(예: A와 1회 + B와 2회 = 3회). `workout_count`는 달성한 임계값(3 또는 5)이고 회원의 실제 완료 수 이하. coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5. status PENDING 25 / ISSUED 75 `[T7-20]` `[T7-21]` |
 | image | member_image와 1:1 | URL은 100~200자 `[T1-27]` |
+
+- **report_reason 목록:** 신고의 사유는 신고 대상(target_type)에 맞는 사유만 씁니다. `[T7-10]` `[T7-11]`
+  - MEMBER (회원 신고): NO_SHOW 약속시간 미준수 / 노쇼, EXCESSIVE_PERSONAL_INFO_REQUEST 과도한 개인 정보를 요구, RUDE_OR_SEXUAL_HARASSMENT 무례한 발언, 성희롱 등 부적절한 언행, FALSE_INFORMATION 허위 정보를 기재, UNWANTED_BEHAVIOR 원치 않는 불쾌한 행동, COMMERCIAL_APPROACH 영업을 목적으로 접근 `[T7-11]`
+  - CHAT_ROOM (채팅방 신고): RUDE_LANGUAGE 불쾌한 언행, THREAT_OR_INTIMIDATION 협박 또는 위협적인 내용, PRESSURING_APPOINTMENT 약속을 강요하거나 압박, PERSONAL_INFO_REQUEST 개인정보를 요구, INAPPROPRIATE_REQUEST 부적절한 요청, FRAUD_OR_MONEY_REQUEST 사기 또는 금전 요구 의심 `[T7-11]`
+  - 공통: OTHER 기타 `[T7-11]`
 
 ---
 
 ## [규모 예외] member 500만 생성 시 (`member_data.py`)
 
-> 사용자 결정(2026-12-20)으로 추가된 절입니다. 위 본문의 규칙은 바꾸지 않고, 규모 때문에 **행을 만들지 않는 항목**만 적습니다.
+> 사용자 결정(2026-12-20)으로 추가된 절입니다. 위 본문의 규칙은 바꾸지 않고, 규모 확대에 따른 기준만 적습니다.
 
 - **규모:** 위 본문의 건수(활성 10만, 요청 100만 등)는 비율 기준값입니다. `member_data.py`는 활성 회원 312.5만(member 500만)으로 같은 비율을 확대합니다.
-- **행 생성 제외:**
-  - `chat_message`의 TEXT 행
-  - `message_read_status`의 TEXT분 (WORKOUT_REQUEST분은 생성) `[T3-11]`
-  - `notification` 테이블 전체 `[T6-01]`
-- **제외 항목의 처리:** TEXT는 방별 건수만 계산해 방 등급, `chat_room.last_message_at` 산정에 사용합니다. 시나리오 검증은 행 대신 이 계산값으로 합니다. `[T3-10]`
+- **행 생성:** 규모를 키워도 모든 테이블의 행을 본문대로 생성합니다. 시나리오 검증 테스트는 모든 행(TEXT 메시지, 그 읽음 상태, notification 포함)이 온전히 있다고 보고 작성합니다.

@@ -11,7 +11,7 @@
   - `비율`: 목표 5% 이상은 목표 ±2%p (예: 80% → 78~82%), 목표 5% 미만은 목표 × 0.7~1.3 (예: 1% → 0.7~1.3%) (사용자 결정 2026-12-20)
   - `산출`: 시나리오가 "산출값/근사치"라고 한 항목입니다. 실패로 처리하지 않고 값만 리포트합니다.
 - **규모:** 건수는 절대값이 아니라 "활성 회원당" 또는 "부모 행당" 비율로 비교합니다. 시나리오는 활성 10만 기준이고 member_data.py는 312.5만 기준입니다.
-- **규모 예외:** TEXT 메시지, 그 읽음 상태, notification 행은 생성하지 않습니다. 이 항목들은 `제외`로 표시하고 건너뜁니다.
+- **전체 행 전제:** 모든 테스트는 모든 테이블의 행(TEXT 메시지, 그 읽음 상태, notification 포함)이 온전히 생성되었다고 보고 작성합니다. `제외` 판정은 쓰지 않습니다 (사용자 결정 2026-12-20).
 - **용어:** `활성` = member 중 `signup_at` 있고 `deleted_at` NULL / `미완료` = `signup_at` NULL / `탈퇴` = `deleted_at` 있음.
   - `가입 완료` = **활성 + 탈퇴** (사용자 결정 2026-12-20). 단 §1 규모의 "가입 완료 62.5%"와 §2·§7의 "활성 회원"은 활성만 뜻함.
 - **대상 데이터:** `load-test/out/data` (member 500만 출력). 대용량 CSV는 청크 단위로 읽음 (사용자 결정 2026-12-20).
@@ -23,7 +23,7 @@
 
 | ID | 근거 | 검증 내용 | 판정 |
 |---|---|---|---|
-| T0-01 | §0 기준 시각 | 모든 테이블의 모든 datetime ≤ NOW, ≥ NOW−90일 (member.created_at 포함) | 불변식 |
+| T0-01 | §0 기준 시각 | 발생 시각(created_at, signup_at, requested_at, sent_at, completed_at 등)은 NOW−90일 이상 NOW 이하 (member.created_at 포함). 미래를 뜻하는 값(scheduled_at, expires_at)은 NOW 이후 허용 (사용자 결정 2026-12-20) | 불변식 |
 | T0-02 | §0 삭제 기능 | member 외 모든 테이블 `deleted_at` NULL 100% (image 제외, T1-26 참조) | 불변식 |
 | T0-03 | §0 시각 규칙 | 자식 시각 ≥ 부모 시각: signup ≤ partner requested ≤ responded = chat_room.created ≤ 메시지·운동요청 시각 ≤ scheduled ≤ completed ≤ review.posted | 불변식 |
 | T0-04 | §0 signup_at | 가입 시점: 최근 30일 45 / 31~60일 33 / 61~90일 22 | 비율 |
@@ -94,20 +94,20 @@
 
 | ID | 근거 | 검증 내용 | 판정 |
 |---|---|---|---|
-| T3-01 | §3 방 등급 | TEXT 행이 온전히 있다고 보고 검사 (사용자 결정 2026-12-20): 방별 TEXT 건수 구간(0~2 / 3~10 / 11~40 / 41~200 / 201~2000)으로 나눈 방 비율 30 / 35 / 25 / 9 / 1 | 비율 |
+| T3-01 | §3 방 등급 | 방별 TEXT 건수 구간(0~2 / 3~10 / 11~40 / 41~200 / 201~2000)으로 나눈 방 비율 30 / 35 / 25 / 9 / 1 | 비율 |
 | T3-02 | §3 방 등급 | T3-01의 TEXT 건수로 정한 방 등급별 운동 요청 수가 구간 안: 휴면 0 / 저 0~1 / 중 1~3 / 고 3~10 / 초고 10~30 | 불변식 |
 | T3-03 | §3 방 등급 | 생성 7일 미만 방은 운동 요청 수가 중활성 상한(3) 이하 | 불변식 |
-| T3-04 | §3 발화자 | 방 안 TEXT 발화자 A:B ≈ 60:40 | 제외 (행 없음) |
-| T3-05 | §3 타입 비율 | TEXT 89 / WR 5 / NOTICE 6 | 제외 (행 없음) |
-| T3-06 | §3 content | TEXT 길이 1~10 40 / 11~40 40 / 41~200 17 / 201~1000 3 | 제외 (행 없음) |
+| T3-04 | §3 발화자 | 방 안 TEXT 발화자 A:B ≈ 60:40 (전체 TEXT 중 많이 보낸 쪽 비중) | 비율 |
+| T3-05 | §3 타입 비율 | TEXT 89 / WR 5 / NOTICE 6 | 비율 |
+| T3-06 | §3 content | TEXT 길이 1~10 40 / 11~40 40 / 41~200 17 / 201~1000 3 | 비율 |
 | T3-07 | §3 content | sent_at = created_at | 불변식 |
 | T3-08 | §3 content | NOTICE의 member_id NULL, 그 외 NOT NULL | 불변식 |
-| T3-09 | §3 content | WR 발신자는 해당 방 참여자 | 불변식 |
+| T3-09 | §3 content | WORKOUT_REQUEST 메시지 발신자는 해당 방 참여자 | 불변식 |
 | T3-10 | §3 content | chat_room.last_message_at = 방의 최신 sent_at (생성된 WR·NOTICE보다 같거나 늦음), 메시지 없으면 NULL | 불변식 |
-| T3-11 | §3 read_status | 행 = (TEXT+WR 메시지 × 수신자 1명), NOTICE 행 없음, 수신자 ≠ 발신자이고 방 참여자 | 불변식 (WR분만) |
-| T3-12 | §3 read_status | 안 읽음이 있는 (방, 회원) 쌍 약 15% | 제외 (TEXT 없이 산출 불가, 리포트만) |
+| T3-11 | §3 read_status | 행 = (TEXT+WR 메시지 × 수신자 1명), NOTICE 행 없음, 수신자 ≠ 발신자이고 방 참여자 | 불변식 |
+| T3-12 | §3 read_status | 안 읽음이 있는 (방, 회원) 쌍 약 15% | 비율 |
 | T3-13 | §3 read_status | 안 읽음은 해당 쌍의 가장 최근 메시지 U개에만 존재 (안 읽음 뒤에 읽음 없음) | 불변식 |
-| T3-14 | §3 read_status | U 분포 1~3 60 / 4~20 30 / 21+ 10 | 제외 (리포트만) |
+| T3-14 | §3 read_status | 안 읽음이 있는 쌍의 U 분포 1~3 60 / 4~20 30 / 21+ 10, U ≤ 상대가 보낸 메시지 수 | 비율 / 불변식 |
 | T3-15 | §3 방 등급 시간 | 휴면·저활성 방(TEXT 10건 이하)의 메시지 대부분이 방 생성 후 7일 이내, 중활성 이상 방은 마지막 메시지가 최근 7일에 몰림 | 산출 |
 | T3-16 | §3 content | WORKOUT_REQUEST·NOTICE 메시지 content는 NULL이거나 짧은 템플릿 (길이 상한은 사용자 확인 필요) | 불변식 |
 
@@ -150,7 +150,13 @@
 
 | ID | 근거 | 검증 내용 | 판정 |
 |---|---|---|---|
-| T6-01 | §6 | notification.csv 없음 (규모 예외) | 불변식 |
+| T6-01 | §0 알림 저장 | notification type은 §6의 9개뿐 (채팅 메시지 알림 없음) | 불변식 |
+| T6-02 | §6 type | type별 비중 26.7 / 18.7 / 4.0 / 12.8 / 11.7 / 12.8 / 8.5 / 1.3 / 3.5 | 비율 |
+| T6-03 | §6 수신자 | 이벤트별 행 수: 파트너 요청 1(수신자), 파트너 수락 2(양측), 파트너 거절 1(신청자), 운동 요청 1(수신자), 운동 요청 수락·거절·취소·만료·완료 2(양측), 리뷰 받음 1, 리뷰 요청은 미작성자 1. member_id ≠ from_member_id | 불변식 |
+| T6-04 | §6 | 파트너 CANCEL·EXPIRE 요청에는 알림 없음 | 불변식 |
+| T6-05 | §6 | sent_at = 원본 이벤트 시각 | 불변식 |
+| T6-06 | §6 | 읽음률: sent_at이 24시간 이내 40 / 1~7일 75 / 7일+ 95, deleted_at 0% | 비율 |
+| T6-07 | §6 | 회원별 받은 알림 수와 받은 파트너 요청 수의 순위 상관이 양수 | 산출 |
 
 ## 7. 나머지 테이블
 
@@ -165,8 +171,8 @@
 | T7-07 | §7 favorite | 찜 대상이 인기 회원으로 편중 (pop 상위 10%가 무작위 대비 높은 비중) | 산출 |
 | T7-08 | §7 report | 활성 회원 대비 약 1%, MEMBER 70 / CHAT_ROOM 30, description 50% | 비율 |
 | T7-09 | §7 report | report ↔ member_report / chat_room_report 1:1, target_type 일치, 채팅방 신고자는 그 방 참여자 | 불변식 |
-| T7-10 | §7 report | report_reason의 target_type이 신고 target_type과 일치 | 불변식 |
-| T7-11 | §7 마스터 | report_reason, member_withdraw_reason 각 5~8개 | 불변식 |
+| T7-10 | §7 report_reason | 신고에 쓰인 사유가 신고 target_type의 사유이거나 공통(OTHER) | 불변식 |
+| T7-11 | §7 마스터 | report_reason의 (target_type, reason_type) 집합 = §7 목록 (MEMBER 6 + CHAT_ROOM 6 + OTHER), member_withdraw_reason 5~8개 | 불변식 |
 | T7-12 | §7 탈퇴 사유 | 탈퇴 회원의 사유 1위 약 35%, 탈퇴 회원만 member_withdraw_reason_id 있음 | 비율 / 불변식 |
 | T7-13 | §7 api_stat | 엔드포인트 약 60개 × 90일, 상위 5개 약 70%, UNIQUE(stat_date, path, method), 최근일수록 count 증가 | 비율 / 불변식 |
 | T7-14 | §7 active_member_stat | 일별 DAU = 활성 회원의 15~20%, 최근일수록 증가, UNIQUE(stat_date, member_id) | 비율 / 불변식 |
@@ -175,7 +181,7 @@
 | T7-17 | §7 dismiss_log | banner_dismiss 대상 회원의 40% / recommendation 30%, expires_at = created+7일 | 비율 / 불변식 |
 | T7-18 | §7 app_feedback | 가입 완료 회원의 5%, rating 5점 40 / 4 30 / 3 15 / 2 8 / 1 7, coupon NOT_ELIGIBLE 20 / PENDING 30 / ISSUED 50 | 비율 |
 | T7-19 | §7 app_feedback | NOT_ELIGIBLE이면 phone_number NULL이고 is_privacy_agreed=false | 불변식 |
-| T7-20 | §7 reward_claim | workout_count ∈ {3, 5}, 회원당 최대 2행, workout_count=5 행이 있으면 3 행도 있음, 회원의 실제 완료 history 수 ≥ workout_count, 완료 3회 이상 회원의 20%가 신청 | 불변식 / 비율 |
+| T7-20 | §7 reward_claim | workout_count ∈ {3, 5}, 회원당 최대 2행, workout_count=5 행이 있으면 3 행도 있음, 회원이 참여한 모든 완료 history 수(파트너 무관 합계) ≥ workout_count, 완료 3회 이상 회원의 20%가 신청 | 불변식 / 비율 |
 | T7-22 | §1 pop_j / §7 favorite·report | 같은 인기도 공유: 회원별 받은 파트너 요청 수 ↔ 받은 찜 수 ↔ 받은 신고 수의 순위 상관이 양수 | 산출 |
 | T7-23 | §7 report | 신고 대상 편중: member_report 대상 중 받은 요청 수 상위 10% 회원 비중이 10%보다 높음, chat_room_report 대상 중 초고활성 방(TEXT 201건+) 비중이 1%보다 높음 | 산출 |
 | T7-21 | §7 reward_claim | coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5, status PENDING 25 / ISSUED 75 | 비율 |

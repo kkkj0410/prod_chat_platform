@@ -96,7 +96,7 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 ## 5. 데이터 시나리오
 
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
-- **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대하며 TEXT 메시지·그 읽음 상태·notification 행을 생성하지 않음 (`scenario.md` 맨 아래 [규모 예외] 절).
+- **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대함. 검증 테스트는 모든 행(TEXT 메시지·읽음 상태·notification 포함)이 있다고 보고 작성하므로, 이 행들을 만들지 않는 현재 `member_data.py` 출력에서는 해당 테스트가 실패함 (재작성 예정).
 - **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
 ### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)
