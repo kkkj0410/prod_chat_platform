@@ -3,7 +3,7 @@
 > **자동 생성 파일입니다. 직접 수정하지 마세요.** 원본: `scenario.md`(조건·태그), `scenario-tests.md`(테스트)
 > 재생성: `python load-test/script/trace_matrix.py`
 
-조건 142개 중 테스트 연결 104개 / 테스트 122개 중 시나리오 연결 111개
+조건 142개 중 테스트 연결 106개 / 테스트 122개 중 시나리오 연결 111개
 
 ---
 
@@ -19,6 +19,7 @@
 |  | 〃 | T4-03 | PENDING은 모두 requested_at이 NOW−24h 이내, EXPIRE는 모두 24h 초과 | 불변식 |
 | 21 | 파트너 수 상한: 회원당 활성 파트너 50명으로 두고, 초과 수락분은 EXPIRE로 돌립니다. | T2-10 | 회원당 활성 파트너(workout_partner) ≤ 50 | 불변식 |
 |  | 〃 | T2-11 | 상한 초과로 돌린 수락은 EXPIRE (PENDING 아님) | 불변식 |
+| 22 | 알림 저장: 채팅 메시지 알림은 notification에 저장하지 않습니다(푸시 전용으로 가정). | T6-01 | notification.csv 없음 (규모 예외) | 불변식 |
 | 23 | 삭제 기능: 파트너 해제, 채팅방 나가기, 리뷰 삭제는 없다고 보고 `deleted_at`은 0%로 둡니다. member만 탈퇴로 `deleted_at`이 생깁니다. | T0-02 | member 외 모든 테이블 `deleted_at` NULL 100% (image 제외, T1-23 참조) | 불변식 |
 | 24 | 리뷰: history당 1건입니다. | T5-01 | history당 review 최대 1건 | 불변식 |
 | 27 | 시각 규칙(모든 시각은 부모보다 뒤) | T0-03 | 자식 시각 ≥ 부모 시각: signup ≤ partner requested ≤ responded = chat_room.created ≤ 메시지·운동요청 시각 ≤ scheduled ≤ completed ≤ review.posted | 불변식 |
@@ -62,6 +63,7 @@
 |  | 〃 | T1-18 | 구당 읍면동 종류 10~25개 | 불변식 |
 | 69 | [workout_time] 인당 슬롯 수는 1개 15% / 2개 25% / 3개 25% / 4개 20% / 5~6개 15%로 평균 3.0입니다. | T1-19 | 인당 슬롯 수 1개 15 / 2개 25 / 3개 25 / 4개 20 / 5~6개 15, 평균 약 3.0 | 비율 |
 | 70 | [workout_time] 슬롯은 실측 8개 슬롯 비율을 가중치로 비복원 추출합니다. 생성 후 마진이 실측과 맞는지 확인하세요. | T1-20 | 회원당 슬롯 중복 없음 (비복원) | 불변식 |
+| 71 | [workout_time] 약 30만 행입니다. | T1-19 | 인당 슬롯 수 1개 15 / 2개 25 / 3개 25 / 4개 20 / 5~6개 15, 평균 약 3.0 | 비율 |
 | 75 | [term] 가입 완료 회원은 4건 모두 `is_agreed=true`입니다. 미완료 회원은 40%가 AGE_OVER_14만 있습니다. | T1-21 | 가입 완료 회원: 4개 약관 모두 is_agreed=true | 불변식 |
 |  | 〃 | T1-22 | 미완료 회원: 40%가 AGE_OVER_14 1건만, 나머지 60%는 0건 | 비율 |
 | 79 | [member_image] PROFILE은 가입 완료 회원의 85%가 1장(seq NULL)입니다. | T1-23 | PROFILE: 가입 완료 회원의 85%가 1장, seq NULL | 비율 / 불변식 |
@@ -195,10 +197,8 @@
 | 13 |  | 시간 분포는 입력이 아니라 출력입니다. 각 이벤트를 "부모 이벤트 + 지연"으로 생성하고, 현재 기준 24시간/7일/30일 비중은 생성 후 검증 지표로만 씁니다. |
 | 14 |  | 메시지 타입 비율도 입력이 아니라 출력입니다. 방 등급과 상태 전이 규칙에서 자동으로 나옵니다. |
 | 15 |  | 파생 테이블은 원본에서 계산합니다. |
-| 22 | 0. 먼저 고정할 전제 | 알림 저장: 채팅 메시지 알림은 notification에 저장하지 않습니다(푸시 전용으로 가정). |
 | 25 | 0. 먼저 고정할 전제 | 생성 순서: member → address / workout_time / term / member_image → workout_partner_request → workout_partner → chat_room / chat_participant → chat_message → workout_request → workout_history → review 계열 → 알림·통계 계열. |
 | 53 | 1. member 군 (member, address, workout_time, term, member_image) | [가입 완료 회원 속성] 독립 추출하지 말고 이렇게 연결합니다. |
-| 71 | 1. member 군 (member, address, workout_time, term, member_image) | [workout_time] 약 30만 행입니다. |
 | 91 | 2. 파트너 요청 → 파트너 → 채팅방 (요청 100만 건) | [보내는 쪽과 받는 쪽] 나이대: ×2 / ×1.5 |
 | 92 | 2. 파트너 요청 → 파트너 → 채팅방 (요청 100만 건) | [보내는 쪽과 받는 쪽] 목적: ×1.5 |
 | 93 | 2. 파트너 요청 → 파트너 → 채팅방 (요청 100만 건) | [보내는 쪽과 받는 쪽] 스타일: ×1.3 |

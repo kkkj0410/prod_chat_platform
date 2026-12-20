@@ -21,6 +21,7 @@
 | :--- | :--- | :--- |
 | **회원 수 기준 대용량 생성 (500만)** | `load-test/data-gen/member_data.py` | `--members`(활성, 기본 312.5만 → member 500만) 기준으로 채팅 도메인 역산. `archive/chat_message_data.py`를 import해 분포 공유. TEXT 메시지·그 읽음 상태·notification은 생성 제외 (사유·예상 규모는 파일 상단 docstring) |
 | **데이터 시나리오 확인 (원본)** | `docs/load-test/scenario.md`<br>`docs/load-test/schema.sql` | 사람이 정의한 시나리오 원본과 컬럼 단위 생성 규칙(DDL). AI 수정 금지, 생성 스크립트보다 우선 |
+| **시나리오 검증 절차 (작업 방식)** | `docs/load-test/scenario-verification.md` | 시나리오 원본 고정 → 테스트 목록 작성 → 태그 연결 → 추적 매트릭스로 빈틈 확인 → 사용자에게 이유별 보고 → 결정 반영 순서. 테스트 목록이나 시나리오 태그를 다루기 전에 먼저 읽을 것 |
 | **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`docs/load-test/trace-matrix.md` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 출력. `trace-matrix.md`는 자동 생성(직접 수정 금지), 시나리오·테스트 목록 수정 후 `python load-test/script/trace_matrix.py`로 재생성 |
 | **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 결과 CSV가 시나리오를 지키는지 확인할 테스트 항목(ID·근거·판정). 사람이 확정한 뒤 테스트 코드 작성 |
 | **모의 데이터 분포 수정** | `load-test/data-gen/archive/chat_message_data.py` | [보관] 메시지 기준 생성기이자 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `member_data.py`가 import하므로 분포 수정은 여기서 |
@@ -95,7 +96,7 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대하며 TEXT 메시지·그 읽음 상태·notification 행을 생성하지 않음 (`scenario.md` 맨 아래 [규모 예외] 절).
-- **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음.
+- **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
 ### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)
 
