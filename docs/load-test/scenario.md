@@ -54,14 +54,14 @@
     - 성별 → 키 → 체중(BMI) 순으로 조건부 생성하고, 주변 분포는 실분포에 맞춰 보정합니다. `[T1-08]`
     - 목적 → 스타일은 연관을 줍니다(예: 근력 증가 ↔ 중량/자극, 체중 감량 ↔ 유산소/균형). 기준은 실데이터 371명 교차표(스무딩)입니다. `[T1-09]`
 - provider가 APPLE이면 fcm platform은 IOS로 둡니다. `[T1-10]`
-- 인기도 `pop_j`는 회원 속성으로 하나 만들어 요청 수신, 찜, 신고에서 공유합니다. 분포는 2번 항목에 있습니다. `[T2-02]` `[T7-07]`
+- 인기도 `pop_j`는 회원 속성으로 하나 만들어 요청 수신, 찜, 신고에서 공유합니다. 분포는 2번 항목에 있습니다. `[T2-02]` `[T7-07]` `[T7-22]`
 - `score`는 36 + 받은 리뷰 type 가산(GOOD +0.2 / NORMAL 0 / BAD −0.3)으로 계산합니다. 리뷰가 없으면 36입니다. `[T1-11]`
-- 그 외: `role` ADMIN은 극소수, `intro` 채움 50%(가정)입니다. `[T1-12]` `[T1-13]`
+- 그 외: `role` ADMIN은 없습니다(전원 USER). `intro` 채움 50%(가정)입니다. `[T1-12]` `[T1-13]`
 
 **address**
 
 - 가입 완료 회원당 1건, 서울 100%입니다. 정책 때문에 실데이터의 서울 49%는 쓰지 않습니다. `[T1-14]` `[T1-15]`
-- 구 비율은 실측 서울 182명 70% + 균등 30%로 섞어 스무딩합니다. 서초구 8.4% 같은 값이 지인 계정 때문에 부풀었을 수 있습니다. `[T1-16]`
+- 구 비율은 서울 25개 구 균등(각 4%)입니다. `[T1-16]`
 - 좌표는 구 중심에 가우시안 지터(σ 1.5~2km)를 주고 서울 경계로 자릅니다. 읍면동은 구당 10~25개 중 Zipf로 고릅니다. `[T1-17]` `[T1-18]`
 
 **workout_time**
@@ -88,10 +88,10 @@
 - **수신 편중:** 고정 ×10 대신 Zipf(s≈0.8)를 쓰고 상한 clamp를 겁니다. 그러면 상위 1%가 약 30~35%, 상위 10%가 약 60%를 받습니다. 지금의 “10% ×10"과 헤드 비중은 비슷한데, 롱테일이 생겨서 한 회원이 수천 건을 받는 핫 키 케이스가 나옵니다. `[T2-02]`
 - **최종 가중치:** `pop_j × 거리 × 나이대 × 목적 × 스타일 × 경력 × 성별`입니다. `[T2-03]`
     - 거리: ×8 / ×4 / ×2 / ×1(기존 그대로) `[T2-03]`
-    - 나이대: ×2 / ×1.5
-    - 목적: ×1.5
-    - 스타일: ×1.3
-    - 경력: ×1.2
+    - 나이대: ×2 / ×1.5 `[T2-17]`
+    - 목적: ×1.5 `[T2-17]`
+    - 스타일: ×1.3 `[T2-17]`
+    - 경력: ×1.2 `[T2-17]`
     - 성별(추가, 가정): 같은 성별 ×2 `[T2-03]`
 - **샘플링 방식:** 거리 구간을 먼저 뽑고(구간 내 후보 수 × 배수에 비례), 그 구간 안에서 뽑습니다. 그리드나 geohash 버킷을 쓰면 10만×10만 계산을 피합니다.
 - 목적·스타일·경력 가중치(1.2~1.5)는 거리와 인기도에 눌려서 효과가 작습니다. 필터 선택도 테스트가 목적이면 마진 분포가 선택도를 결정합니다.
@@ -131,8 +131,8 @@
 - 등급 안의 값은 로그균등으로 뽑습니다. 균등으로 뽑으면 초고활성 평균이 약 1,100건이 되어 분포가 달라집니다. `[T3-01]`
 - 방 나이로 clamp합니다. 생성 7일 미만인 방은 고활성 이상이 될 수 없습니다. `[T3-03]`
 - 시간은 이렇게 둡니다.
-    - 휴면과 저활성은 방 생성 후 7일 안에 몰립니다.
-    - 중활성 이상은 NOW까지 이어지고 최근 가중입니다.
+    - 휴면과 저활성은 방 생성 후 7일 안에 몰립니다. `[T3-15]`
+    - 중활성 이상은 NOW까지 이어지고 최근 가중입니다. `[T3-15]`
 - 발화자는 A:B = 60:40 정도의 군집으로 둡니다. `[T3-04]`
 
 **타입 비율은 산출값입니다.** 위 설정으로 계산하면 방 35만 개 기준 대략 이렇게 나옵니다. `[T3-05]`
@@ -146,7 +146,7 @@
 **content**
 
 - TEXT: 1~10자 40% / 11~40자 40% / 41~200자 17% / 201~1,000자 3% `[T3-06]`
-- WR과 NOTICE: NULL이나 짧은 템플릿
+- WR과 NOTICE: NULL이나 짧은 템플릿 `[T3-16]`
 - `send_at = created_at` `[T3-07]`
 - NOTICE는 `member_id`가 NULL입니다. `[T3-08]`
 - `chat_room.last_message_at`은 방의 최신 `send_at`입니다. 메시지가 없으면 NULL입니다. `[T3-10]`
@@ -222,16 +222,16 @@
 | 테이블 | 건수 | 비율·편중 |
 | --- | --- | --- |
 | refresh_token | 가입 완료 회원 평균 2.5행 | 기기 1개 80 / 2개 18 / 3개 2. 회원·기기당 ACTIVE 최대 1건, 나머지 REVOKED, `expires_at`(created+30일 가정)이 지난 ACTIVE는 EXPIRED `[T7-01]` `[T7-02]` |
-| fcm_token | 가입 완료 회원의 90% | 기기당 ACTIVE 1건. platform ANDROID 60 / IOS 40 (APPLE 로그인은 IOS). status ACTIVE 85 / INVALID 10 / REVOKED 5 `[T7-04]` |
+| fcm_token | 가입 완료 회원의 90% | 기기당 ACTIVE 1건. platform ANDROID 60 / IOS 40 (APPLE 로그인은 IOS). status ACTIVE 85 / INVALID 10 / REVOKED 5 `[T7-04]` `[T7-05]` |
 | favorite | 약 30만 | 회원당 찜 수 로그정규(40% 0건). 대상은 `pop_j` 공유. UNIQUE(from, to) `[T7-06]` `[T7-07]` |
-| report + member_report / chat_room_report | 약 1,000 | MEMBER 70 / CHAT_ROOM 30. 대상은 인기 회원·초고활성 방 쪽 편중. 신고자는 해당 방 참여자. description 50% `[T7-08]` `[T7-09]` |
+| report + member_report / chat_room_report | 약 1,000 | MEMBER 70 / CHAT_ROOM 30. 대상은 인기 회원·초고활성 방 쪽 편중. 신고자는 해당 방 참여자. description 50% `[T7-08]` `[T7-09]` `[T7-23]` |
 | report_reason, member_withdraw_reason | 마스터 각 5~8개 | 탈퇴 사유는 Zipf, 1위 약 35% `[T7-11]` `[T7-12]` |
 | api_stat | 약 60 엔드포인트 × 90일 | 상위 5개 엔드포인트가 약 70%. 최근일수록 증가 `[T7-13]` |
 | active_member_stat | 일별 DAU 합 (약 100만 행 규모) | DAU는 활성 회원의 15~20%, 최근일수록 증가. 활동 이벤트가 있는 회원 + 추가분, 파워 유저 10%가 활동일의 50% `[T7-14]` `[T7-15]` |
 | banner | 1~3 | APP_FEEDBACK 1개 ACTIVE `[T7-16]` |
 | banner_dismiss_log, recommendation_app_feedback_dismiss_log | 대상 회원의 40% / 30% | `expires_at`은 created + 7일(정책값으로 교체) `[T7-17]` |
 | app_feedback | 가입 완료 회원의 5% | rating 5점 40 / 4점 30 / 3점 15 / 2점 8 / 1점 7. coupon_status NOT_ELIGIBLE 20 / PENDING 30 / ISSUED 50. NOT_ELIGIBLE이면 phone_number NULL, `is_privacy_agreed=false` `[T7-18]` `[T7-19]` |
-| workout_reward_claim | 자격 회원의 20% | `workout_count`는 회원의 실제 완료 수와 일치(임계값 이상만 신청). coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5. status PENDING 25 / ISSUED 75 `[T7-20]` `[T7-21]` |
+| workout_reward_claim | 자격 회원의 20% | 임계값은 운동 완료 3회와 5회: 3회 달성 시 1회, 5회 달성 시 1회 더 신청 가능(회원당 최대 2행). `workout_count`는 달성한 임계값(3 또는 5)이고 회원의 실제 완료 수 이하. coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5. status PENDING 25 / ISSUED 75 `[T7-20]` `[T7-21]` |
 | image | member_image와 1:1 | URL은 100~200자 `[T1-27]` |
 
 ---
@@ -243,6 +243,6 @@
 - **규모:** 위 본문의 건수(활성 10만, 요청 100만 등)는 비율 기준값입니다. `member_data.py`는 활성 회원 312.5만(member 500만)으로 같은 비율을 확대합니다.
 - **행 생성 제외:**
   - `chat_message`의 TEXT 행
-  - `message_read_status`의 TEXT분 (WORKOUT_REQUEST분은 생성)
+  - `message_read_status`의 TEXT분 (WORKOUT_REQUEST분은 생성) `[T3-11]`
   - `notification` 테이블 전체 `[T6-01]`
-- **제외 항목의 처리:** TEXT는 방별 건수만 계산해 방 등급, `chat_room.last_message_at` 산정에 사용합니다. 시나리오 검증은 행 대신 이 계산값으로 합니다.
+- **제외 항목의 처리:** TEXT는 방별 건수만 계산해 방 등급, `chat_room.last_message_at` 산정에 사용합니다. 시나리오 검증은 행 대신 이 계산값으로 합니다. `[T3-10]`

@@ -106,7 +106,7 @@ CREATE TABLE `fcm_token` (
 
 CREATE TABLE `member` (
     `member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT,
-    `member_withdraw_reason_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT,
+    `member_withdraw_reason_id`    bigint    NULL    COMMENT '탈퇴 회원만 값이 있음',
     `created_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP    COMMENT 'INDEX(created_at)',
     `updated_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `deleted_at`    datetime    NULL,
