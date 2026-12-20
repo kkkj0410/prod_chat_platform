@@ -1,0 +1,200 @@
+# 시나리오 검증 테스트 목록 (`docs/load-test/scenario-tests.md`)
+
+결과 CSV(`load-test/out/data/*.csv`)가 시나리오 원본(`scenario.md`)과 DDL(`schema.sql`)을 지키는지 확인할 테스트 목록입니다.
+**사람이 이 목록을 검토·확정한 뒤에** 테스트 코드를 작성합니다. 목록에 없는 규칙을 AI가 테스트 코드에 임의로 추가하지 않습니다.
+
+## 공통 규칙
+- **근거:** 각 항목은 `scenario.md`의 절 번호나 `schema.sql`의 컬럼만 근거로 씁니다. 생성 스크립트는 근거가 될 수 없습니다.
+- **판정 종류**
+  - `불변식`: 위반 0건이어야 통과입니다.
+  - `비율`: 기본 허용 오차는 ±2%p입니다. 기대값이 5% 미만이면 상대 오차 ±30%를 씁니다.
+  - `산출`: 시나리오가 "산출값/근사치"라고 한 항목입니다. 실패로 처리하지 않고 값만 리포트합니다.
+- **규모:** 건수는 절대값이 아니라 "활성 회원당" 또는 "부모 행당" 비율로 비교합니다. 시나리오는 활성 10만 기준이고 member_data.py는 312.5만 기준입니다.
+- **규모 예외:** TEXT 메시지, 그 읽음 상태, notification 행은 생성하지 않습니다. 이 항목들은 `제외`로 표시하고 건너뜁니다.
+- **용어:** `활성` = member 중 `signup_at` 있고 `deleted_at` NULL / `미완료` = `signup_at` NULL / `탈퇴` = `deleted_at` 있음.
+
+---
+
+## 0. 전제·시각 규칙
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T0-01 | §0 기준 시각 | 모든 테이블의 모든 datetime ≤ NOW, ≥ NOW−90일 (member.created_at 포함) | 불변식 |
+| T0-02 | §0 삭제 기능 | member 외 모든 테이블 `deleted_at` NULL 100% (image 제외, T1-23 참조) | 불변식 |
+| T0-03 | §0 시각 규칙 | 자식 시각 ≥ 부모 시각: signup ≤ partner requested ≤ responded = chat_room.created ≤ 메시지·운동요청 시각 ≤ scheduled ≤ completed ≤ review.posted | 불변식 |
+| T0-04 | §0 signup_at | 가입 시점: 최근 30일 45 / 31~60일 33 / 61~90일 22 | 비율 |
+| T0-05 | §0 파트너 requested_at | 최근 7일 33 / 8~30일 37 / 31~90일 30 | 비율 |
+| T0-06 | §0 responded_at | requested 후 ≤1h 30 / 1~24h 40 / 1~7일 30 (응답 있는 건만) | 비율 |
+| T0-07 | §0 responded_at | EXPIRE 상태면 responded_at NULL | 불변식 |
+| T0-08 | §0 chat_room 생성 | chat_room.created_at = 대응 ACCEPT 요청의 responded_at | 불변식 |
+| T0-09 | §0 scheduled_at | requested 후 ≤6h 20 / 6~24h 30 / 1~3일 35 / 3~7일 15 | 비율 |
+| T0-10 | §0 completed_at | scheduled 후 ≤1h 40 / 1~6h 40 / 6~24h 20 | 비율 |
+| T0-11 | §0 review.posted_at | completed 후 ≤24h 60 / 24~72h 25 / 3~14일 15 (NOW로 잘린 건 제외하고 계산) | 비율 |
+| T0-12 | §0 시간대 | 전체 이벤트 시각: 평일 18~24시 40 / 평일 9~18시 20 / 주말 12~24시 25 / 기타 15 | 비율 |
+
+## 1. member 군
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T1-01 | §1 규모 | member 상태 비율: 활성 62.5 / 미완료 19.2 / 탈퇴 18.3 | 비율 |
+| T1-02 | §1 규모 | 미완료 회원: signup_at·gender·birthday·height·weight·goal·style·experience·nickname 전부 NULL | 불변식 |
+| T1-03 | §1 규모 | 미완료 회원의 address 0건 | 불변식 |
+| T1-04 | §1 규모 | 파트너 요청·채팅·운동 요청의 회원은 모두 활성 회원 | 불변식 |
+| T1-05 | §1 속성 | 성별 남 80 / 여 20 | 비율 |
+| T1-06 | §1 속성 | 나이대 20대 50.4 / 30대 35.6 / 40대 6.7 / 10대 6.5 / 50대+ 0.8 (birthday 기준, NOW 시점 나이) | 비율 |
+| T1-07 | §1 속성 | provider KAKAO 72.5 / GOOGLE 14.6 / APPLE 12.9 | 비율 |
+| T1-08 | §1 속성 | 키가 성별에 따라 다름(남 평균 > 여 평균), 체중이 키와 양의 상관 | 산출 |
+| T1-09 | §1 속성 | 목적 × 스타일 교차표가 독립이 아님 (카이제곱 검정 p < 0.01) | 불변식 |
+| T1-10 | §1 속성 | APPLE 회원의 fcm_token.platform = IOS 100% | 불변식 |
+| T1-11 | §1 속성 | member.score = 36 + Σ(받은 리뷰 GOOD +0.2 / NORMAL 0 / BAD −0.3), 리뷰 없으면 36 | 불변식 |
+| T1-12 | §1 속성 | role ADMIN 극소수(1건 이상, 0.1% 미만) | 불변식 |
+| T1-13 | §1 속성 | intro 채움 50% (가입 완료 회원 기준) | 비율 |
+| T1-14 | §1 address | 가입 완료 회원당 address 정확히 1건 | 불변식 |
+| T1-15 | §1 address | si_do 서울 100% | 불변식 |
+| T1-16 | §1 address | 구 비율 = 실측 182명 70% + 균등 30% 혼합 (서초 상위 등) | 비율 |
+| T1-17 | §1 address | 좌표가 서울 경계 안, 해당 구 중심에서 대부분 수 km 이내 | 불변식 |
+| T1-18 | §1 address | 구당 읍면동 종류 10~25개 | 불변식 |
+| T1-19 | §1 workout_time | 인당 슬롯 수 1개 15 / 2개 25 / 3개 25 / 4개 20 / 5~6개 15, 평균 약 3.0 | 비율 |
+| T1-20 | §1 workout_time | 회원당 슬롯 중복 없음 (비복원) | 불변식 |
+| T1-21 | §1 term | 가입 완료 회원: 4개 약관 모두 is_agreed=true | 불변식 |
+| T1-22 | §1 term | 미완료 회원: 40%가 AGE_OVER_14 1건만, 나머지 60%는 0건 | 비율 |
+| T1-23 | §1 member_image | PROFILE: 가입 완료 회원의 85%가 1장, seq NULL | 비율 / 불변식 |
+| T1-24 | §1 member_image | WORKOUT 장수 0장 45 / 1장 25 / 2장 15 / 3장 15, seq 100·200·300 | 비율 / 불변식 |
+| T1-25 | §1 member_image | image와 member_image 1:1 | 불변식 |
+| T1-26 | §1 member_image | image.deleted_at 5% | 비율 |
+| T1-27 | §7 image | image.url 길이 100~200자 | 불변식 |
+
+## 2. 파트너 요청 → 파트너 → 채팅방
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T2-01 | §2 발송 | 발송 상위 10% 회원이 요청의 약 40% | 비율 |
+| T2-02 | §2 수신 편중 | 수신 상위 1%가 30~35%, 상위 10%가 약 60% | 비율 |
+| T2-03 | §2 최종 가중치 | 같은 구/인접 구 요청 비중이 무작위 대비 높음, 같은 성별 비중이 무작위 대비 높음 | 산출 |
+| T2-04 | §2 상태 | ACCEPT 35 / REJECT 15 / CANCEL 5 / PENDING 15 / EXPIRE 30 | 비율 |
+| T2-05 | §2 상태 | PENDING은 모두 requested_at이 NOW−7일 이내, EXPIRE는 모두 7일 초과 | 불변식 |
+| T2-06 | §2 제약 | 같은 쌍(from, to)에 PENDING·ACCEPT 활성 요청 최대 1건 | 불변식 |
+| T2-07 | §2 제약 | 같은 쌍의 재요청(REJECT/CANCEL/EXPIRE 이후) 최대 2회 → 쌍당 요청 최대 3건 | 불변식 |
+| T2-08 | §2 제약 | 반대 방향 동시 PENDING 없음 | 불변식 |
+| T2-09 | §2 제약 | content 비율 TOGETHER 25 / LIGHT 25 / BURN 15 / ONE_MORE_SET 15 / CHALLENGE 10 / SEAT 10 | 비율 |
+| T2-10 | §0 상한 | 회원당 활성 파트너(workout_partner) ≤ 50 | 불변식 |
+| T2-11 | §0 상한 | 상한 초과로 돌린 수락은 EXPIRE (PENDING 아님) | 불변식 |
+| T2-12 | §2 파생 | workout_partner 건수 = ACCEPT 요청 건수, member_one_id < member_two_id | 불변식 |
+| T2-13 | §2 파생 | workout_partner (one, two) 중복 없음 | 불변식 |
+| T2-14 | §2 파생 | chat_room 건수 = workout_partner 건수, type PRIVATE 100% | 불변식 |
+| T2-15 | §2 파생 | chat_participant 방당 정확히 2행, 두 회원이 workout_partner 쌍과 일치 | 불변식 |
+| T2-16 | §2 파생 | 활성 회원당 평균 방 수 약 7 | 산출 |
+
+## 3. chat_message
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T3-01 | §3 방 등급 | 방별 TEXT 건수 분포가 등급 비율(30/35/25/9/1)·구간(0~2 / 3~10 / 11~40 / 41~200 / 201~2000)과 일치 | 제외 (행 없음) |
+| T3-02 | §3 방 등급 | 방별 운동 요청 수 구간: 휴면 0 / 저 0~1 / 중 1~3 / 고 3~10 / 초고 10~30 (방당 WR 수 분포로 확인) | 비율 |
+| T3-03 | §3 방 등급 | 생성 7일 미만 방은 운동 요청 수가 중활성 상한(3) 이하 | 불변식 |
+| T3-04 | §3 발화자 | 방 안 TEXT 발화자 A:B ≈ 60:40 | 제외 (행 없음) |
+| T3-05 | §3 타입 비율 | TEXT 89 / WR 5 / NOTICE 6 | 제외 (행 없음) |
+| T3-06 | §3 content | TEXT 길이 1~10 40 / 11~40 40 / 41~200 17 / 201~1000 3 | 제외 (행 없음) |
+| T3-07 | §3 content | sent_at = created_at | 불변식 |
+| T3-08 | §3 content | NOTICE의 member_id NULL, 그 외 NOT NULL | 불변식 |
+| T3-09 | §3 content | WR 발신자는 해당 방 참여자 | 불변식 |
+| T3-10 | §3 content | chat_room.last_message_at = 방의 최신 sent_at (생성된 WR·NOTICE보다 같거나 늦음), 메시지 없으면 NULL | 불변식 |
+| T3-11 | §3 read_status | 행 = (TEXT+WR 메시지 × 수신자 1명), NOTICE 행 없음, 수신자 ≠ 발신자이고 방 참여자 | 불변식 (WR분만) |
+| T3-12 | §3 read_status | 안 읽음이 있는 (방, 회원) 쌍 약 15% | 제외 (TEXT 없이 산출 불가, 리포트만) |
+| T3-13 | §3 read_status | 안 읽음은 해당 쌍의 가장 최근 메시지 U개에만 존재 (안 읽음 뒤에 읽음 없음) | 불변식 |
+| T3-14 | §3 read_status | U 분포 1~3 60 / 4~20 30 / 21+ 10 | 제외 (리포트만) |
+
+## 4. workout_request → chat_notice_message → workout_history
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T4-01 | §4 WR | workout_request와 WORKOUT_REQUEST 메시지 1:1 (chat_message_id 유일, 타입 일치) | 불변식 |
+| T4-02 | §4 WR | 상태 COMPLETE 33 / EXPIRE 22 / REJECT 17 / ACCEPT 13 / CANCEL 11 / PENDING 4 | 비율 |
+| T4-03 | §4 WR | PENDING은 모두 requested_at이 NOW−24h 이내, EXPIRE는 모두 24h 초과 | 불변식 |
+| T4-04 | §4 WR | ACCEPT는 모두 scheduled_at > NOW | 불변식 |
+| T4-05 | §4 WR | from/to는 해당 방의 두 참여자 | 불변식 |
+| T4-06 | §4 WR | location은 거주 구 기반 장소명, 구당 종류 30~50개 | 불변식 |
+| T4-07 | §4 snapshot | 요청당 스냅샷 평균 약 2.3행, 첫 스냅샷은 PENDING | 산출 / 불변식 |
+| T4-08 | §4 snapshot | 마지막 스냅샷 status = workout_request.status | 불변식 |
+| T4-09 | §4 snapshot | 상태 전이가 유효함 (PENDING→ACCEPT→COMPLETE, PENDING→REJECT/CANCEL/EXPIRE만), EXPIRE·CANCEL은 ACCEPT 이전에만 | 불변식 |
+| T4-10 | §4 notice | 상태 전이 1건당 notice 1행, 요청 100건당 약 129행 | 불변식 / 산출 |
+| T4-11 | §4 notice | type 비율 ACCEPT 35.7 / COMPLETE 25.6 / EXPIRE 17.1 / REJECT 13.2 / CANCEL 8.5 | 비율 |
+| T4-12 | §4 notice | COMPLETE만 workout_history_id NOT NULL, 그 history와 같은 방 | 불변식 |
+| T4-13 | §4 history | history 건수 = COMPLETE 요청 건수, 1:1 | 불변식 |
+| T4-14 | §4 history | member_one_id < member_two_id, chat_room_id가 요청의 방과 일치 | 불변식 |
+
+## 5. 리뷰 계열
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T5-01 | §0 리뷰 / DDL review | history당 review 최대 1건 | 불변식 |
+| T5-02 | §5 작성률 | completed_at이 NOW−14일 이전인 history 중 리뷰 있는 비율 30% | 비율 |
+| T5-03 | §5 작성자 | 작성자가 두 회원 중 50:50, from ≠ to, 둘 다 history 회원 | 비율 / 불변식 |
+| T5-04 | §5 type/score | GOOD 75 / NORMAL 18 / BAD 7, score는 GOOD 80~100 / NORMAL 40~70 / BAD 0~30 | 비율 / 불변식 |
+| T5-05 | §5 나머지 | is_private 15%, content 있음 60%, content 길이 10~50 60 / 50~200 30 / 200~500 10 | 비율 |
+| T5-06 | §5 tag_relation | 리뷰당 태그 수 0 15 / 1 20 / 2 25 / 3 20 / 4 12 / 5 8, 최대 5개, 리뷰 내 태그 중복 없음 | 비율 / 불변식 |
+| T5-07 | §5 tag_relation | GOOD은 긍정 태그만, BAD는 부정 태그만 | 불변식 |
+| T5-08 | §5 tag_relation | 카테고리 안에서 상위 3개 태그가 약 50% | 비율 |
+| T5-09 | §5 tag_count | review_tag_count = review_tag_relation을 (받은 회원, 태그)로 집계한 값과 정확히 일치, UNIQUE(member, tag) | 불변식 |
+| T5-10 | §5 reminder | completed+24h ≤ NOW이고 그 시점까지 리뷰 없는 history마다 정확히 1행, sent_at = completed+24h, type REVIEW_24H | 불변식 |
+| T5-11 | §5 마스터 | review_category 5~6개, 카테고리당 tag 4~6개, seq 100 단위 | 불변식 |
+
+## 6. notification
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T6-01 | §6 | notification.csv 없음 (규모 예외) | 불변식 |
+
+## 7. 나머지 테이블
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T7-01 | §7 refresh_token | 가입 완료 회원 평균 2.5행, 기기 수 1개 80 / 2개 18 / 3개 2 | 비율 |
+| T7-02 | §7 refresh_token | (회원, 기기)당 ACTIVE 최대 1건, expires_at = created+30일, 만료 지난 ACTIVE 없음(→ EXPIRED) | 불변식 |
+| T7-03 | DDL refresh_token | refresh_token_uid UNIQUE | 불변식 |
+| T7-04 | §7 fcm_token | 가입 완료 회원의 90% 보유, platform ANDROID 60 / IOS 40, status ACTIVE 85 / INVALID 10 / REVOKED 5 | 비율 |
+| T7-05 | DDL fcm_token | ACTIVE 중 device_id 중복 없음, token 중복 없음 | 불변식 |
+| T7-06 | §7 favorite | 회원의 40%는 0건, UNIQUE(from, to), from ≠ to | 비율 / 불변식 |
+| T7-07 | §7 favorite | 찜 대상이 인기 회원으로 편중 (pop 상위 10%가 무작위 대비 높은 비중) | 산출 |
+| T7-08 | §7 report | 활성 회원 대비 약 1%, MEMBER 70 / CHAT_ROOM 30, description 50% | 비율 |
+| T7-09 | §7 report | report ↔ member_report / chat_room_report 1:1, target_type 일치, 채팅방 신고자는 그 방 참여자 | 불변식 |
+| T7-10 | §7 report | report_reason의 target_type이 신고 target_type과 일치 | 불변식 |
+| T7-11 | §7 마스터 | report_reason, member_withdraw_reason 각 5~8개 | 불변식 |
+| T7-12 | §7 탈퇴 사유 | 탈퇴 회원의 사유 1위 약 35%, 탈퇴 회원만 member_withdraw_reason_id 있음 | 비율 / 불변식 |
+| T7-13 | §7 api_stat | 엔드포인트 약 60개 × 90일, 상위 5개 약 70%, UNIQUE(stat_date, path, method), 최근일수록 count 증가 | 비율 / 불변식 |
+| T7-14 | §7 active_member_stat | 일별 DAU = 활성 회원의 15~20%, 최근일수록 증가, UNIQUE(stat_date, member_id) | 비율 / 불변식 |
+| T7-15 | §7 active_member_stat | 파워 유저 10%가 활동일의 약 50% | 비율 |
+| T7-16 | §7 banner | 1~3개, APP_FEEDBACK ACTIVE 1개 | 불변식 |
+| T7-17 | §7 dismiss_log | banner_dismiss 대상 회원의 40% / recommendation 30%, expires_at = created+7일 | 비율 / 불변식 |
+| T7-18 | §7 app_feedback | 가입 완료 회원의 5%, rating 5점 40 / 4 30 / 3 15 / 2 8 / 1 7, coupon NOT_ELIGIBLE 20 / PENDING 30 / ISSUED 50 | 비율 |
+| T7-19 | §7 app_feedback | NOT_ELIGIBLE이면 phone_number NULL이고 is_privacy_agreed=false | 불변식 |
+| T7-20 | §7 reward_claim | workout_count = 회원의 실제 완료 history 수, 임계값 이상만, 자격 회원의 20% | 불변식 / 비율 |
+| T7-21 | §7 reward_claim | coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5, status PENDING 25 / ISSUED 75 | 비율 |
+
+## 8. DDL 공통
+
+| ID | 근거 | 검증 내용 | 판정 |
+|---|---|---|---|
+| T8-01 | schema.sql | CSV 컬럼 집합 = DDL 컬럼 집합 (가상 컬럼 `_active_check` 제외) | 불변식 |
+| T8-02 | schema.sql | NOT NULL 컬럼에 NULL 없음 | 불변식 |
+| T8-03 | schema.sql | 모든 FK 성격 컬럼(`*_id`)이 참조 테이블에 존재 | 불변식 |
+| T8-04 | schema.sql | 값 범위: height 0~300, weight 0~200, nickname ≤ 10자, review.content ≤ 500자, rating 1~5, score 0~100 | 불변식 |
+| T8-05 | schema.sql | enum 컬럼 값이 코멘트에 적힌 값 집합 안에 있음 (status, type, provider, goal, style 등) | 불변식 |
+| T8-06 | schema.sql member | 활성 회원 중 (provider_id, provider) 중복 없음 | 불변식 |
+
+---
+
+## 사람이 결정할 모호한 항목
+테스트 코드 작성 전에 아래 해석을 정해야 합니다. 정해지면 이 절은 지우고 해당 항목에 반영합니다.
+
+1. **"가입 완료 회원"에 탈퇴 회원 포함 여부:** §1 규모에서는 가입 완료 = 활성(62.5%)으로 썼습니다. 반면 address·term·PROFILE·refresh_token·fcm_token·app_feedback의 "가입 완료 회원"이 탈퇴 회원까지 포함하는지는 적혀 있지 않습니다. (T1-14, T1-21, T1-23, T7-01, T7-04, T7-18)
+2. **DDL `workout_partner_request.from_member_id` 코멘트 `CHECK (member_one_id < member_two_id)`:** 요청 테이블에 적용하면 방향성이 사라집니다. 복사 오류로 보고 검증하지 않을지 정해야 합니다.
+3. **T0-12 시간대:** 모든 이벤트에 공통 적용이지만 응답·완료처럼 "부모 + 지연"으로 정해지는 시각도 대상인지 정해야 합니다.
+4. **허용 오차 ±2%p:** 500만 규모에서는 표본이 커서 이 정도면 충분합니다. 소규모 검증 실행(`--members 100000`)에도 같은 값을 쓸지 정해야 합니다.
+
+## 참고: 리뷰 중 이미 보인 불일치 (테스트로 확정 예정)
+코드를 읽다가 보인 것입니다. 확정은 테스트 결과로 합니다.
+- T2-11: 상한 초과 수락을 7일 이내면 PENDING, 이후면 EXPIRE로 돌림 (시나리오: EXPIRE)
+- T1-23: PROFILE을 가입 완료 회원 100%에 생성하는 것으로 보임 (시나리오: 85%)
+- T1-12: ADMIN 생성 코드가 주석 처리됨 (시나리오: 극소수)
+- T1-14: address를 활성 회원에게만 생성 (모호 항목 1과 연결)

@@ -20,6 +20,8 @@
 | 작업 목적 | 읽어야 할 파일 | 역할 및 내용 |
 | :--- | :--- | :--- |
 | **회원 수 기준 대용량 생성 (500만)** | `load-test/data-gen/member_data.py` | `--members`(활성, 기본 312.5만 → member 500만) 기준으로 채팅 도메인 역산. `archive/chat_message_data.py`를 import해 분포 공유. TEXT 메시지·그 읽음 상태·notification은 생성 제외 (사유·예상 규모는 파일 상단 docstring) |
+| **데이터 시나리오 확인 (원본)** | `docs/load-test/scenario.md`<br>`docs/load-test/schema.sql` | 사람이 정의한 시나리오 원본과 컬럼 단위 생성 규칙(DDL). AI 수정 금지, 생성 스크립트보다 우선 |
+| **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 결과 CSV가 시나리오를 지키는지 확인할 테스트 항목(ID·근거·판정). 사람이 확정한 뒤 테스트 코드 작성 |
 | **모의 데이터 분포 수정** | `load-test/data-gen/archive/chat_message_data.py` | [보관] 메시지 기준 생성기이자 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `member_data.py`가 import하므로 분포 수정은 여기서 |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
@@ -88,177 +90,15 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 
 ---
 
-## 5. 데이터 시나리오 (`archive/chat_message_data.py` 분포 / `member_data.py` 규모 / `member_login.py` 기준)
+## 5. 데이터 시나리오
 
-> ★ 표시된 항목은 실측 데이터로 교체가 권장되는 플레이스홀더입니다.
-> 기준 시각: **2026-11-16 12:00:00** (고정), 운영 기간: **90일**, 랜덤 시드: **42**
+- **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
+- **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대하며 TEXT 메시지·그 읽음 상태·notification 행을 생성하지 않음 (`scenario.md` 맨 아래 [규모 예외] 절).
+- **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음.
 
----
+### 부하 테스트 계정 등급 (시나리오 외 규칙, `member_data.py` 등급 부여 / `member_login.py` 계정 선택)
 
-### 1) 전체 규모
-
-| 테이블 | 건수 (기준값) | 비고 |
-| :--- | :--- | :--- |
-| member | **500만** | 활성 312.5만 / 가입 미완료 96만 / 탈퇴 91.5만 (`member_data.py --members`로 조정) |
-| 채팅 도메인 | 활성 회원 × 97.8 (가상 메시지) 기준 역산 | 활성 회원당 채팅방 약 8개. TEXT 메시지·notification은 생성 제외 |
-| 나머지 테이블 | 활성 회원 수에 비례 | 아래 각 군 참조 |
-
-`archive/chat_message_data.py`(메시지 기준)로 생성하면 chat_message 100만 기준, 활성 회원 약 1만으로 축소 생성됩니다.
-
----
-
-### 2) 회원 군
-
-**member** (전체 500만)
-
-| 속성 | 분포 |
-| :--- | :--- |
-| 상태 | 활성 62.5% / 가입 미완료 19.2% / 탈퇴 18.3% |
-| 성별 | 남 80% / 여 20% |
-| 연령대 | 20대 50.4% / 30대 35.6% / 10대 6.5% / 40대 6.7% / 50+ 0.8% |
-| 가입 플랫폼 | Kakao 72.5% / Google 14.6% / Apple 12.9% |
-| 운동 목표 ★ | WEIGHT_LOSS 30% / STRENGTH_GAIN 25% / HEALTH_MAINTENANCE 15% / 나머지 30% |
-| 운동 스타일 ★ | 목표 × 성별 7×6 교차 행렬 (371명 실측으로 교체 권장) |
-| 운동 경력 | JUST_STARTED 20% / UNDER_ONE_YEAR 25% / ONE_TO_THREE_YEARS 27% / FOUR_TO_SIX_YEARS 15% / OVER_SEVEN_YEARS 13% |
-| 신체 | 남: 키 N(174, 6) / 여: 키 N(161, 5), BMI 기반 체중 역산 |
-| 가입 시기 | 최근 30일 45% / 30~60일 33% / 60~90일 22% |
-
-**address** (활성 회원 전원, 서울 한정)
-
-| 구 (상위) | 가중치 |
-| :--- | :--- |
-| 서초구 | 8.4% |
-| 강남구 | 7.0% |
-| 송파구 | 6.0% |
-| 관악구·마포구 | 각 5.0% |
-| 나머지 20개 구 | 균등+실측 혼합 |
-
-실측 분포 70% + 균등 분포 30% 혼합. ★ 182명 실측 분포로 교체 권장.
-
-**workout_time** (활성 회원)
-1인당 슬롯 1~6개 (15%/25%/25%/20%/7.5%/7.5%), 8개 슬롯 ★ 중 가중치 비례 선택.
-슬롯: `WEEKDAY_DAWN/MORNING/AFTERNOON/EVENING`, `WEEKEND_DAWN/MORNING/AFTERNOON/EVENING`
-저녁(WEEKDAY_EVENING) 25%, 주말 오후(WEEKEND_AFTERNOON) 15% 등 최고 비중.
-
-**term**: 가입 완료 회원 전원 4개 약관 동의. 미완료 회원 40%는 AGE_OVER_14만 동의.
-
-**member_image**: 가입 완료 전원 프로필 1장. 활성 회원 운동 사진 0~3장 (0장 45% / 1장 25% / 2장 15% / 3장 15%).
-
----
-
-### 3) 파트너 요청 → 채팅방 군
-
-**workout_partner_request**
-
-| 결과 | 비율 |
-| :--- | :--- |
-| ACCEPT | 35% |
-| 무응답 → PENDING(7일 이내) / EXPIRE(7일 초과) | 45% |
-| REJECT | 15% |
-| CANCEL | 5% |
-
-재요청률: 거절/취소/만료 후 10% 재시도.
-응답 시간 분포: 1시간 이내 30% / 1시간~1일 40% / 1일~7일 30%.
-파트너 상한: 회원당 50명 (초과 수락은 PENDING/EXPIRE 처리).
-
-**workout_partner / chat_room / chat_participant**
-수락된 파트너 요청 1건 = workout_partner 1건 = chat_room(PRIVATE) 1개 = chat_participant 2행.
-
-**chat_message** (목표 100만)
-
-| 타입 | 구성 |
-| :--- | :--- |
-| TEXT | 전체의 대부분. 채팅방 등급별 로그유니폼 분포 |
-| WORKOUT_REQUEST | 운동 요청 1건당 1개 |
-| NOTICE | 운동 요청 상태 전이 1건당 1개 |
-
-채팅방 등급(TIER_P): 1등급 30% / 2등급 35% / 3등급 25% / 4등급 9% / 5등급 1%.
-등급별 TEXT 건수: 1등급 0~2건 / 2등급 3~10건 / 3등급 11~40건 / 4등급 41~200건 / 5등급 201~2000건.
-메시지 길이: 1~10자 40% / 11~40자 40% / 41~200자 17% / 201~1000자 3%.
-발신자: 방 양쪽 회원 중 한 명, 개인별 발송 성향(로그정규 σ=1.0) 적용.
-
-**message_read_status**: TEXT + WORKOUT_REQUEST 메시지마다 수신자 1행. 미읽음 쌍 비율 약 15%.
-
----
-
-### 4) 운동 요청 군
-
-**workout_request** (채팅방 등급별 건수)
-
-| 상태 | 비율 |
-| :--- | :--- |
-| PENDING | ~4% (최근 24시간 이내 요청) |
-| COMPLETE | ~30% |
-| ACCEPT (미래 예정) | ~8% |
-| REJECT | ~17% |
-| CANCEL | ~21% |
-| EXPIRE | ~20% |
-
-응답 시간: 24h 이내 무응답 → PENDING, 24h 초과 무응답 → EXPIRE.
-예약 일정: 요청~6시간 20% / 6시간~1일 30% / 1~3일 35% / 3~7일 15%.
-
-**workout_request_snapshot**: 요청 1건당 최초 PENDING 스냅샷 + 상태 전이마다 1행.
-
-**workout_history**: COMPLETE 상태 운동 요청 1건 = history 1행.
-
-**review**: history 대비 작성률 30%. 작성 시점: 완료 후 1일 이내 60% / 1~3일 25% / 3~14일 15%.
-유형: GOOD 75% / NORMAL 18% / BAD 7%. 비공개 15%, 텍스트 작성 60%.
-태그: 5개 카테고리(운동태도/매너/시간약속/운동실력/소통) × 긍/부정 태그.
-
-**review_reminder_log**: COMPLETE 24시간 후 리뷰 미작성 history에 발송 기록 1행.
-
----
-
-### 5) 알림 및 통계 군
-
-**notification** 발생 이벤트:
-
-| 이벤트 | 발생 조건 |
-| :--- | :--- |
-| WORKOUT_PARTNER_REQUEST | 파트너 요청 발송 시 수신자에게 |
-| WORKOUT_PARTNER_ACCEPT/REJECT | 수락/거절 시 발신자+수신자 양쪽 |
-| WORKOUT_REQUEST / _ACCEPT / _REJECT / _COMPLETE | 운동 요청 전이마다 양쪽 |
-| REVIEW_RECEIVE | 리뷰 작성 시 수신자에게 |
-| REVIEW_REQUEST | 리뷰 미작성 24시간 후 |
-
-읽음률: 1일 이내 40% / 7일 이내 75% / 이후 95%.
-
-**active_member_stat (DAU)**: 90일 × DAU(활성 회원 대비 15~20%) 행. 파워 유저(10%) 가중치 9배.
-
-**api_stat**: 60개 엔드포인트 × 90일, Zipf 분포(s=1.4) 인기도, DAU당 40회 호출 기준.
-
----
-
-### 6) 저볼륨 테이블
-
-| 테이블 | 생성 기준 |
-| :--- | :--- |
-| refresh_token | 활성 회원 × 디바이스 수(1~3대, 80%/18%/2%) × 토큰 이력(Poisson λ≈1.05) |
-| fcm_token | 활성 회원 × FCM 보유율 90% (Android 60% / iOS 40%) |
-| favorite | 40%는 0건, 나머지는 로그정규(μ=5, σ=1) 건수, 인기도 비례 선택 |
-| report | 활성 회원 대비 1%. 회원 신고 70% / 채팅방 신고 30% |
-| app_feedback | 활성 회원 대비 5%. 별점 분포: 5점 40% / 4점 30% / 3점 15% / 2점 8% / 1점 7% |
-| workout_reward_claim | 운동 완료 3회 이상 회원 중 20% |
-| banner_dismiss_log | 활성 회원 40% |
-| recommendation_app_feedback_dismiss_log | 활성 회원 30% |
-
----
-
-### 7) 마스터 데이터 (고정)
-
-| 테이블 | 건수 |
-| :--- | :--- |
-| review_category | 5개 (운동태도/매너/시간약속/운동실력/소통) |
-| review_tag | 카테고리별 4~5개, 긍/부정 구분 |
-| report_reason | 8개 (회원 5개 / 채팅방 3개) |
-| member_withdraw_reason | 6개 |
-| banner | 2개 (APP_FEEDBACK 타입, ACTIVE/INACTIVE) |
-
----
-
-### 8) 부하 테스트 계정 등급 (`member_data.py` 등급 부여 / `member_login.py` 계정 선택)
-
-활동 점수 = 파트너 요청 수(가중치 5) + 채팅 수(가중치 1) 정규화 합산 순위 기반 분할.
+활동 점수 = 파트너 요청 수(가중치 5) + 채팅 수(가중치 1, TEXT는 방별 건수로 계산) 정규화 합산 순위 기반 분할.
 
 | 등급 | 비율 | 인원(`TRAFFIC=2000`) |
 | :--- | :--- | :--- |
