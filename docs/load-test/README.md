@@ -96,6 +96,17 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대하며 TEXT 메시지·그 읽음 상태·notification 행을 생성하지 않음 (`scenario.md` 맨 아래 [규모 예외] 절).
 - **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음.
 
+### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)
+
+메시지 기준 생성기는 이미 끝난 보관본이라 아래 불일치를 고치지 않습니다 (사용자 결정 2026-12-20).
+
+| 시나리오 (`scenario.md`) | `archive/chat_message_data.py` 동작 |
+| :--- | :--- |
+| §0 파트너 상한(50명) 초과 수락분은 EXPIRE | 요청 7일 이내면 PENDING, 이후면 EXPIRE |
+| §1 PROFILE 사진은 가입 완료 회원의 85% | 가입 완료 회원 100% |
+| §1 role ADMIN 극소수 | ADMIN 생성 코드가 주석 처리되어 0명 |
+| §1 address는 가입 완료(활성 + 탈퇴) 회원당 1건 | 활성 회원에게만 생성 |
+
 ### 부하 테스트 계정 등급 (시나리오 외 규칙, `member_data.py` 등급 부여 / `member_login.py` 계정 선택)
 
 활동 점수 = 파트너 요청 수(가중치 5) + 채팅 수(가중치 1, TEXT는 방별 건수로 계산) 정규화 합산 순위 기반 분할.
