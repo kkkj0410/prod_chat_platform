@@ -17,6 +17,11 @@ AI 분석은 같은 타임스탬프로 docs/load-test/trace-matrix-analysis/anal
 
 실행: python load-test/script/trace_matrix.py   (인자 없음, 실행 위치 무관, 표준 라이브러리만 사용)
 종료 코드: 4번(존재하지 않는 태그)이 있으면 1
+          분석 파일이 없는 이전 매트릭스가 있으면 새 매트릭스를 만들지 않고 2
+
+[강제 규칙] 매트릭스를 만들면 반드시 같은 타임스탬프의 AI 분석 파일을 작성한다.
+  분석 파일이 없는 매트릭스가 out/trace-matrix 에 남아 있으면 이 스크립트는 실행을 거부한다.
+  (분석 없이 매트릭스만 다시 만들어 빈틈이 보고되지 않는 일을 막기 위함)
 """
 import io
 import os
@@ -29,6 +34,8 @@ DOCS = os.path.join(ROOT, "docs", "load-test")
 SCENARIO = os.path.join(DOCS, "scenario.md")
 TESTS = os.path.join(DOCS, "scenario-tests.md")
 OUT_DIR = os.path.join(ROOT, "load-test", "out", "trace-matrix")
+ANALYSIS_DIR = os.path.join(DOCS, "trace-matrix-analysis")
+MATRIX_RE = re.compile(r"^trace-matrix-(\d{8}_\d{6})\.md$")
 
 TAG_RE = re.compile(r"\s*`\[(T\d-\d\d)\]`")
 TEST_ROW_RE = re.compile(r"^\|\s*(T\d-\d\d)\s*\|")
@@ -105,7 +112,22 @@ def load_conditions():
     return conds
 
 
+def unanalyzed():
+    """분석 파일(analysis-<ts>.md)이 없는 기존 매트릭스 타임스탬프 목록"""
+    if not os.path.isdir(OUT_DIR):
+        return []
+    ts = [m.group(1) for m in map(MATRIX_RE.match, sorted(os.listdir(OUT_DIR))) if m]
+    return [t for t in ts if not os.path.exists(os.path.join(ANALYSIS_DIR, f"analysis-{t}.md"))]
+
+
 def main():
+    missing = unanalyzed()
+    if missing:
+        print("[거부] 분석 파일이 없는 매트릭스가 있어 새 매트릭스를 만들지 않습니다.")
+        for t in missing:
+            print(f"  load-test/out/trace-matrix/trace-matrix-{t}.md → docs/load-test/trace-matrix-analysis/analysis-{t}.md 없음")
+        print("  해당 분석 파일을 먼저 작성하세요 (절차: docs/load-test/scenario-verification.md 4단계).")
+        return 2
     tests = load_tests()
     conds = load_conditions()
     tagged = {t for c in conds for t in c["tags"]}
@@ -154,7 +176,8 @@ def main():
     with io.open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(o) + "\n")
     print(f"저장: {os.path.relpath(out, ROOT)}")
-    print(f"분석 파일: docs/load-test/trace-matrix-analysis/analysis-{ts}.md")
+    print(f"[필수] 분석 파일 작성: docs/load-test/trace-matrix-analysis/analysis-{ts}.md")
+    print("       작성 전에는 이 스크립트를 다시 실행할 수 없습니다.")
     print(f"  조건 {len(conds)} (테스트 없음 {len(untested)}) / 테스트 {len(tests)} (태그 없음 {len(orphan)}) / 잘못된 태그 {len(unknown)}")
     return 1 if unknown else 0
 
