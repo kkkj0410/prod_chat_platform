@@ -5,7 +5,9 @@
 
 docs/load-test/scenario.md 의 조건 문장에 달린 테스트 ID 태그(`[T0-01]`)와
 docs/load-test/scenario-tests.md 의 테스트 표를 읽어, 조건마다 대응 테스트를 한 표로 펼친
-docs/load-test/trace-matrix.md 를 만든다 (자동 생성 파일, 직접 수정 금지).
+load-test/out/trace_matrix/result/trace-matrix-YYYYMMDD_HHMMSS.md 를 만든다 (자동 생성, 직접 수정 금지).
+AI 분석은 같은 타임스탬프로 docs/load-test/trace-matrix-analysis/analysis-YYYYMMDD_HHMMSS.md 에 작성한다
+(절차: docs/load-test/scenario-verification.md).
 
 출력 구성
   1. 조건 → 테스트 매트릭스 (시나리오 절 순서, 조건 원문 + 테스트 ID·검증 내용·판정)
@@ -20,12 +22,13 @@ import io
 import os
 import re
 import sys
+import time
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 DOCS = os.path.join(ROOT, "docs", "load-test")
 SCENARIO = os.path.join(DOCS, "scenario.md")
 TESTS = os.path.join(DOCS, "scenario-tests.md")
-OUT = os.path.join(DOCS, "trace-matrix.md")
+OUT_DIR = os.path.join(ROOT, "load-test", "out", "trace_matrix", "result")
 
 TAG_RE = re.compile(r"\s*`\[(T\d-\d\d)\]`")
 TEST_ROW_RE = re.compile(r"^\|\s*(T\d-\d\d)\s*\|")
@@ -110,9 +113,12 @@ def main():
     untested = [c for c in conds if not c["tags"]]
     orphan = [t for t in tests if t not in tagged]
 
-    o = ["# 시나리오 ↔ 테스트 추적 매트릭스 (`docs/load-test/trace-matrix.md`)", "",
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    out = os.path.join(OUT_DIR, f"trace-matrix-{ts}.md")
+    o = [f"# 시나리오 ↔ 테스트 추적 매트릭스 ({ts})", "",
          "> **자동 생성 파일입니다. 직접 수정하지 마세요.** 원본: `scenario.md`(조건·태그), `scenario-tests.md`(테스트)",
-         "> 재생성: `python load-test/script/trace_matrix.py`", "",
+         "> 재생성: `python load-test/script/trace_matrix.py`",
+         f"> AI 분석 파일: `docs/load-test/trace-matrix-analysis/analysis-{ts}.md`", "",
          f"조건 {len(conds)}개 중 테스트 연결 {len(conds) - len(untested)}개 / 테스트 {len(tests)}개 중 시나리오 연결 {len(tests) - len(orphan)}개", "",
          "---", "", "## 1. 조건 → 테스트", ""]
     cur = None
@@ -144,9 +150,11 @@ def main():
     o += ["", "---", "", "## 4. 존재하지 않는 테스트를 가리키는 태그", ""]
     o += [f"- `scenario.md:{ln}` → `[{t}]`" for t, ln in unknown] if unknown else ["없음"]
 
-    with io.open(OUT, "w", encoding="utf-8", newline="\n") as f:
+    os.makedirs(OUT_DIR, exist_ok=True)
+    with io.open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(o) + "\n")
-    print(f"저장: {os.path.relpath(OUT, ROOT)}")
+    print(f"저장: {os.path.relpath(out, ROOT)}")
+    print(f"분석 파일: docs/load-test/trace-matrix-analysis/analysis-{ts}.md")
     print(f"  조건 {len(conds)} (테스트 없음 {len(untested)}) / 테스트 {len(tests)} (태그 없음 {len(orphan)}) / 잘못된 태그 {len(unknown)}")
     return 1 if unknown else 0
 

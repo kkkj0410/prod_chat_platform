@@ -5,7 +5,7 @@
 
 ## 공통 규칙
 - **근거:** 각 항목은 `scenario.md`의 절 번호나 `schema.sql`의 컬럼만 근거로 씁니다. 생성 스크립트는 근거가 될 수 없습니다.
-- **태그 연결:** `scenario.md`의 조건 문장 끝에 이 문서의 테스트 ID(`[T0-01]`)가 달려 있습니다. 항목을 추가·삭제·ID 변경하면 `scenario.md` 태그도 함께 갱신하고 `python load-test/script/trace_matrix.py`로 `trace-matrix.md`를 재생성합니다.
+- **태그 연결:** `scenario.md`의 조건 문장 끝에 이 문서의 테스트 ID(`[T0-01]`)가 달려 있습니다. 항목을 추가·삭제·ID 변경하면 `scenario.md` 태그도 함께 갱신하고 `python load-test/script/trace_matrix.py`로 매트릭스를 재생성합니다 (절차: `scenario-verification.md`).
 - **판정 종류**
   - `불변식`: 위반 0건이어야 통과입니다.
   - `비율`: 목표 5% 이상은 목표 ±2%p (예: 80% → 78~82%), 목표 5% 미만은 목표 × 0.7~1.3 (예: 1% → 0.7~1.3%) (사용자 결정 2026-12-20)
