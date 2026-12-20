@@ -285,7 +285,7 @@ CREATE TABLE `review_category` (
 
 CREATE TABLE `workout_partner_request` (
     `workout_partner_request_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT,
-    `from_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 요청자 (CHECK (member_one_id < member_two_id))',
+    `from_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 요청자',
     `to_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 받는자',
     `created_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP,
     `updated_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
