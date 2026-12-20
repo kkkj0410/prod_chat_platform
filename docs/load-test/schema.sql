@@ -213,7 +213,7 @@ CREATE TABLE `address` (
     `created_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP,
     `updated_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `deleted_at`    datetime    NULL,
-    `si_do`    varchar(50)    NOT NULL    COMMENT '한국 시/군을 나타냄. 서울특별시, 부산광역시, 인천광역시, 대구광역시, 대전광역시, 광주광역시, 울산광역시, 세종특별자치시, 경기도, 충청북도, 충청남도, 전라남도, 경상북도, 경상남도, 강원특별자치도, 전라북도, 제주특별자치도',
+    `si_do`    varchar(50)    NOT NULL    COMMENT '한국 시/도를 나타냄. 다음 값만 가능: 서울, 부산, 인천, 대구, 대전, 광주, 울산, 세종특별자치시, 경기, 충북, 충남, 전남, 전북특별자치도, 경북, 경남, 강원특별자치도, 제주특별자치도',
     `si_gun_gu`    varchar(100)    NOT NULL    COMMENT '한국 시/군/구의 값을 넣음. 따로 값을 정해서 넣진 않고, 외부 API에 의존해서 해당 필드 채울 것',
     `eup_myeon_dong`    varchar(100)    NOT NULL    COMMENT '한국 읍/면/동 값을 넣음. 따로 값을 정해서 넣진 않고, 외부 API에 의존해서 값을 채울 것',
     `lat`    double    NOT NULL    COMMENT '해당 주소 위도 위치',

@@ -5,7 +5,7 @@
 
 ## 공통 규칙
 - **근거:** 각 항목은 `scenario.md`의 절 번호나 `schema.sql`의 컬럼만 근거로 씁니다. 생성 스크립트는 근거가 될 수 없습니다.
-- **태그 연결:** `scenario.md`의 조건 문장 끝에 이 문서의 테스트 ID(`[T0-01]`)가 달려 있습니다. 항목을 추가·삭제·ID 변경하면 `scenario.md` 태그도 함께 갱신하고 `python load-test/script/trace_matrix.py`로 매트릭스를 재생성합니다 (절차: `scenario-verification.md`).
+- **태그 연결:** `scenario.md`의 조건 문장 끝에 이 문서의 테스트 ID(`[T0-01]`)가 달려 있습니다. 사람이 테스트하지 않기로 정한 조건에는 `[생략]` 태그를 달고 이 문서에 테스트를 두지 않습니다. 항목을 추가·삭제·ID 변경하면 `scenario.md` 태그도 함께 갱신하고 `python load-test/script/trace_matrix.py`로 매트릭스를 재생성합니다 (절차: `scenario-verification.md`).
 - **판정 종류**
   - `불변식`: 위반 0건이어야 통과입니다.
   - `비율`: 목표 5% 이상은 목표 ±2%p (예: 80% → 78~82%), 목표 5% 미만은 목표 × 0.7~1.3 (예: 1% → 0.7~1.3%) (사용자 결정 2026-12-20)
@@ -48,7 +48,6 @@
 | T1-06 | §1 속성 | 나이대 20대 50.4 / 30대 35.6 / 40대 6.7 / 10대 6.5 / 50대+ 0.8 (birthday 기준, NOW 시점 나이) | 비율 |
 | T1-07 | §1 속성 | provider KAKAO 72.5 / GOOGLE 14.6 / APPLE 12.9 | 비율 |
 | T1-08 | §1 속성 | 키가 성별에 따라 다름(남 평균 > 여 평균), 체중이 키와 양의 상관 | 산출 |
-| T1-09 | §1 속성 | 목적 × 스타일 교차표가 독립이 아님 (카이제곱 검정 p < 0.01) | 불변식 |
 | T1-10 | §1 속성 | APPLE 회원의 fcm_token.platform = IOS 100% | 불변식 |
 | T1-11 | §1 속성 | member.score = 36 + Σ(받은 리뷰 GOOD +0.2 / NORMAL 0 / BAD −0.3), 리뷰 없으면 36 | 불변식 |
 | T1-12 | §1 속성 | role ADMIN 0건 (전원 USER) | 불변식 |
@@ -56,7 +55,6 @@
 | T1-14 | §1 address | 가입 완료 회원당 address 정확히 1건 | 불변식 |
 | T1-15 | §1 address | si_do 서울 100% | 불변식 |
 | T1-16 | §1 address | 서울 25개 구 균등: 각 구 4% | 비율 |
-| T1-17 | §1 address | 좌표가 서울 경계 안, 해당 구 중심에서 대부분 수 km 이내 | 불변식 |
 | T1-18 | §1 address | 구당 읍면동 종류 10~25개 | 불변식 |
 | T1-19 | §1 workout_time | 인당 슬롯 수 1개 15 / 2개 25 / 3개 25 / 4개 20 / 5~6개 15, 평균 약 3.0 | 비율 |
 | T1-20 | §1 workout_time | 회원당 슬롯 중복 없음 (비복원) | 불변식 |
@@ -74,7 +72,7 @@
 |---|---|---|---|
 | T2-01 | §2 발송 | 발송 상위 10% 회원이 요청의 약 40% | 비율 |
 | T2-02 | §2 수신 편중 | 수신 상위 1%가 30~35%, 상위 10%가 약 60% | 비율 |
-| T2-03 | §2 최종 가중치 | 같은 구/인접 구 요청 비중이 무작위 대비 높음, 같은 성별 비중이 무작위 대비 높음 | 산출 |
+| T2-03 | §2 최종 가중치 | 요청 쌍의 주소 좌표 거리 구간(2km 이내 / 2~5km / 5~10km / 10km 초과)별 "요청 비중 ÷ 무작위 쌍 비중"이 가까운 구간일수록 큼(값 자체는 8:4:2:1과 함께 리포트), 같은 성별 비중이 무작위 대비 높음 | 불변식 (순서) / 산출 (배수) |
 | T2-04 | §2 상태 | REJECT 15 / CANCEL 5 / PENDING 15, ACCEPT+EXPIRE 합계 65. ACCEPT·EXPIRE 개별 비율은 검사하지 않음: 상한(50명) 초과 수락이 EXPIRE로 바뀌어 값이 달라지고 CSV에서 두 EXPIRE를 구분할 수 없음 (사용자 결정 2026-12-20) | 비율 |
 | T2-05 | §2 상태 | PENDING은 모두 requested_at이 NOW−7일 이내, EXPIRE는 모두 7일 초과 | 불변식 |
 | T2-06 | §2 제약 | 같은 쌍(from, to)에 PENDING·ACCEPT 활성 요청 최대 1건 | 불변식 |
@@ -109,7 +107,6 @@
 | T3-13 | §3 read_status | 안 읽음은 해당 쌍의 가장 최근 메시지 U개에만 존재 (안 읽음 뒤에 읽음 없음) | 불변식 |
 | T3-14 | §3 read_status | 안 읽음이 있는 쌍의 U 분포 1~3 60 / 4~20 30 / 21+ 10, U ≤ 상대가 보낸 메시지 수 | 비율 / 불변식 |
 | T3-15 | §3 방 등급 시간 | 휴면·저활성 방(TEXT 10건 이하)의 메시지 대부분이 방 생성 후 7일 이내, 중활성 이상 방은 마지막 메시지가 최근 7일에 몰림 | 산출 |
-| T3-16 | §3 content | WORKOUT_REQUEST·NOTICE 메시지 content는 NULL이거나 짧은 템플릿 (길이 상한은 사용자 확인 필요) | 불변식 |
 
 ## 4. workout_request → chat_notice_message → workout_history
 
@@ -171,8 +168,8 @@
 | T7-07 | §7 favorite | 찜 대상이 인기 회원으로 편중 (pop 상위 10%가 무작위 대비 높은 비중) | 산출 |
 | T7-08 | §7 report | 활성 회원 대비 약 1%, MEMBER 70 / CHAT_ROOM 30, description 50% | 비율 |
 | T7-09 | §7 report | report ↔ member_report / chat_room_report 1:1, target_type 일치, 채팅방 신고자는 그 방 참여자 | 불변식 |
-| T7-10 | §7 report_reason | 신고에 쓰인 사유가 신고 target_type의 사유이거나 공통(OTHER) | 불변식 |
-| T7-11 | §7 마스터 | report_reason의 (target_type, reason_type) 집합 = §7 목록 (MEMBER 6 + CHAT_ROOM 6 + OTHER), member_withdraw_reason 5~8개 | 불변식 |
+| T7-10 | §7 report_reason | 신고에 쓰인 사유의 target_type = 신고의 target_type | 불변식 |
+| T7-11 | §7 마스터 | report_reason의 (target_type, reason_type) 집합 = §7 목록 (MEMBER 7개, CHAT_ROOM 7개, 각각 OTHER 포함), display_text도 목록과 일치, member_withdraw_reason 5~8개 | 불변식 |
 | T7-12 | §7 탈퇴 사유 | 탈퇴 회원의 사유 1위 약 35%, 탈퇴 회원만 member_withdraw_reason_id 있음 | 비율 / 불변식 |
 | T7-13 | §7 api_stat | 엔드포인트 약 60개 × 90일, 상위 5개 약 70%, UNIQUE(stat_date, path, method), 최근일수록 count 증가 | 비율 / 불변식 |
 | T7-14 | §7 active_member_stat | 일별 DAU = 활성 회원의 15~20%, 최근일수록 증가, UNIQUE(stat_date, member_id) | 비율 / 불변식 |

@@ -14,9 +14,10 @@ AI 분석은 같은 타임스탬프로 docs/load-test/trace-matrix-analysis/anal
   2. 테스트가 없는 시나리오 조건 (태그 없는 조건 문장)
   3. 시나리오 태그가 없는 테스트 (DDL 근거 또는 근거 없음)
   4. 존재하지 않는 테스트를 가리키는 태그 (오류)
+  5. 테스트 생략 조건 (`[생략]` 태그: 사람이 테스트하지 않기로 정한 조건, 2번에서 제외)
 
 실행: python load-test/script/trace_matrix.py   (인자 없음, 실행 위치 무관, 표준 라이브러리만 사용)
-종료 코드: 4번(존재하지 않는 태그)이 있으면 1
+종료 코드: 4번(존재하지 않는 태그, 생략인데 테스트 태그 있음)이 있으면 1
           분석 파일이 없는 이전 매트릭스가 있으면 새 매트릭스를 만들지 않고 2
 
 [강제 규칙] 매트릭스를 만들면 반드시 같은 타임스탬프의 AI 분석 파일을 작성한다.
@@ -38,6 +39,7 @@ ANALYSIS_DIR = os.path.join(DOCS, "trace-matrix-analysis")
 MATRIX_RE = re.compile(r"^trace-matrix-(\d{8}_\d{6})\.md$")
 
 TAG_RE = re.compile(r"\s*`\[(T\d-\d\d)\]`")
+SKIP_RE = re.compile(r"\s*`\[생략\]`")   # 사람이 테스트하지 않기로 정한 조건
 TEST_ROW_RE = re.compile(r"^\|\s*(T\d-\d\d)\s*\|")
 SEP_RE = re.compile(r"^\|\s*:?-{3,}")
 SUBHEAD_RE = re.compile(r"^\*\*([^*]+)\*\*$")
@@ -91,7 +93,8 @@ def load_conditions():
             sec, sub, header = s.lstrip("#").strip(), "", None
             continue
         tags = TAG_RE.findall(s)
-        body = TAG_RE.sub("", s).rstrip()
+        skip = bool(SKIP_RE.search(s))
+        body = SKIP_RE.sub("", TAG_RE.sub("", s)).rstrip()
         if s.startswith("|"):
             if SEP_RE.match(s):
                 continue
@@ -104,11 +107,11 @@ def load_conditions():
         else:
             header = None
             m = SUBHEAD_RE.match(body)
-            if m and not tags:                        # 단독 굵은 글씨 = 소제목
+            if m and not tags and not skip:                        # 단독 굵은 글씨 = 소제목
                 sub = m.group(1)
                 continue
             text = body.lstrip("-").strip()
-        conds.append(dict(line=i + 1, sec=sec, sub=sub, text=plain(text), tags=tags))
+        conds.append(dict(line=i + 1, sec=sec, sub=sub, text=plain(text), tags=tags, skip=skip))
     return conds
 
 
@@ -132,7 +135,9 @@ def main():
     conds = load_conditions()
     tagged = {t for c in conds for t in c["tags"]}
     unknown = sorted({(t, c["line"]) for c in conds for t in c["tags"] if t not in tests})
-    untested = [c for c in conds if not c["tags"]]
+    untested = [c for c in conds if not c["tags"] and not c["skip"]]
+    skipped = [c for c in conds if c["skip"]]          # [생략]: 검사 대상에서 제외
+    unknown += sorted({("생략인데 테스트 태그 있음", c["line"]) for c in skipped if c["tags"]})
     orphan = [t for t in tests if t not in tagged]
 
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -141,7 +146,7 @@ def main():
          "> **자동 생성 파일입니다. 직접 수정하지 마세요.** 원본: `scenario.md`(조건·태그), `scenario-tests.md`(테스트)",
          "> 재생성: `python load-test/script/trace_matrix.py`",
          f"> AI 분석 파일: `docs/load-test/trace-matrix-analysis/analysis-{ts}.md`", "",
-         f"조건 {len(conds)}개 중 테스트 연결 {len(conds) - len(untested)}개 / 테스트 {len(tests)}개 중 시나리오 연결 {len(tests) - len(orphan)}개", "",
+         f"조건 {len(conds)}개 중 테스트 연결 {len(conds) - len(untested) - len(skipped)}개, 생략 {len(skipped)}개 / 테스트 {len(tests)}개 중 시나리오 연결 {len(tests) - len(orphan)}개", "",
          "---", "", "## 1. 조건 → 테스트", ""]
     cur = None
     for c in conds:
@@ -172,13 +177,20 @@ def main():
     o += ["", "---", "", "## 4. 존재하지 않는 테스트를 가리키는 태그", ""]
     o += [f"- `scenario.md:{ln}` → `[{t}]`" for t, ln in unknown] if unknown else ["없음"]
 
+    o += ["", "---", "", "## 5. 테스트 생략 조건 (`[생략]`, 사람 결정)", ""]
+    if skipped:
+        o += ["| 줄 | 절 | 시나리오 조건 |", "| :--- | :--- | :--- |"]
+        o += [f"| {c['line']} | {esc(c['sec'])} | {label(c)} |" for c in skipped]
+    else:
+        o.append("없음")
+
     os.makedirs(OUT_DIR, exist_ok=True)
     with io.open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(o) + "\n")
     print(f"저장: {os.path.relpath(out, ROOT)}")
     print(f"[필수] 분석 파일 작성: docs/load-test/trace-matrix-analysis/analysis-{ts}.md")
     print("       작성 전에는 이 스크립트를 다시 실행할 수 없습니다.")
-    print(f"  조건 {len(conds)} (테스트 없음 {len(untested)}) / 테스트 {len(tests)} (태그 없음 {len(orphan)}) / 잘못된 태그 {len(unknown)}")
+    print(f"  조건 {len(conds)} (테스트 없음 {len(untested)}, 생략 {len(skipped)}) / 테스트 {len(tests)} (태그 없음 {len(orphan)}) / 잘못된 태그 {len(unknown)}")
     return 1 if unknown else 0
 
 

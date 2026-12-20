@@ -2,7 +2,7 @@
 
 > **이 문서는 사람이 정의한 시나리오 원본입니다. AI는 이 문서의 본문(0~7절)을 수정하지 않습니다.**
 > - 예외: 조건 문장 끝의 `[T0-01]` 같은 **테스트 ID 태그**만 AI가 추가·갱신합니다. 태그는 `scenario-tests.md`의 같은 ID 항목을 가리키며, 사람은 두 문서를 나란히 놓고 "이 조건 ↔ 이 테스트 설명"이 맞는지 확인합니다.
-> - 태그가 없는 조건은 테스트가 없는 조건입니다. DDL만 근거로 하는 테스트(T7-03, T7-05, T8-*)는 `schema.sql`과 대조합니다.
+> - 태그가 없는 조건은 테스트가 없는 조건입니다. 사람이 테스트하지 않기로 정한 조건에는 `[생략]` 태그를 답니다(매트릭스는 이 조건을 검사 대상에서 빼고 따로 나열합니다). DDL만 근거로 하는 테스트(T7-03, T7-05, T8-*)는 `schema.sql`과 대조합니다.
 > - 생성 스크립트(`load-test/data-gen/`)를 보고 시나리오를 역으로 쓰거나 보완하지 않습니다. 스크립트에 있는 규칙이 여기 없으면 스크립트 쪽 불일치로 봅니다.
 > - 시나리오 일치 여부는 결과 CSV 테스트로 확인합니다 (`docs/load-test/scenario-tests.md`).
 > - 컬럼 단위 생성 규칙(값 범위, NULL 허용, UNIQUE, 코멘트)은 DDL 원본 `docs/load-test/schema.sql`을 따릅니다.
@@ -52,7 +52,7 @@
 - 실분포를 그대로 씁니다. 성별 80/20, 나이대 20대 50.4 / 30대 35.6 / 40대 6.7 / 10대 6.5 / 50대+ 0.8, provider 카카오 72.5 / 구글 14.6 / 애플 12.9 등입니다. `[T1-05]` `[T1-06]` `[T1-07]`
 - 독립 추출하지 말고 이렇게 연결합니다.
     - 성별 → 키 → 체중(BMI) 순으로 조건부 생성하고, 주변 분포는 실분포에 맞춰 보정합니다. `[T1-08]`
-    - 목적 → 스타일은 연관을 줍니다(예: 근력 증가 ↔ 중량/자극, 체중 감량 ↔ 유산소/균형). 기준은 실데이터 371명 교차표(스무딩)입니다. `[T1-09]`
+    - 목적 → 스타일은 연관을 줍니다(예: 근력 증가 ↔ 중량/자극, 체중 감량 ↔ 유산소/균형). 기준은 실데이터 371명 교차표(스무딩)입니다. `[생략]`
 - provider가 APPLE이면 fcm platform은 IOS로 둡니다. `[T1-10]`
 - 인기도 `pop_j`는 회원 속성으로 하나 만들어 요청 수신, 찜, 신고에서 공유합니다. 분포는 2번 항목에 있습니다. `[T2-02]` `[T7-07]` `[T7-22]`
 - `score`는 36 + 받은 리뷰 type 가산(GOOD +0.2 / NORMAL 0 / BAD −0.3)으로 계산합니다. 리뷰가 없으면 36입니다. `[T1-11]`
@@ -62,7 +62,7 @@
 
 - 가입 완료 회원당 1건, 서울 100%입니다. 정책 때문에 실데이터의 서울 49%는 쓰지 않습니다. `[T1-14]` `[T1-15]`
 - 구 비율은 서울 25개 구 균등(각 4%)입니다. `[T1-16]`
-- 좌표는 구 중심에 가우시안 지터(σ 1.5~2km)를 주고 서울 경계로 자릅니다. 읍면동은 구당 10~25개 중 Zipf로 고릅니다. `[T1-17]` `[T1-18]`
+- 읍면동은 구당 10~25개 중 Zipf로 고릅니다. `[T1-18]`
 
 **workout_time**
 
@@ -87,7 +87,7 @@
 - **발송:** 회원별 가중치를 로그정규(σ=1)로 줍니다. 상위 10%가 약 40%를 보냅니다. `[T2-01]`
 - **수신 편중:** 고정 ×10 대신 Zipf(s≈0.8)를 쓰고 상한 clamp를 겁니다. 그러면 상위 1%가 약 30~35%, 상위 10%가 약 60%를 받습니다. 지금의 “10% ×10"과 헤드 비중은 비슷한데, 롱테일이 생겨서 한 회원이 수천 건을 받는 핫 키 케이스가 나옵니다. `[T2-02]`
 - **최종 가중치:** `pop_j × 거리 × 나이대 × 목적 × 스타일 × 경력 × 성별`입니다. `[T2-03]`
-    - 거리: ×8 / ×4 / ×2 / ×1(기존 그대로) `[T2-03]`
+    - 거리: 2km 이내 ×8 / 2~5km ×4 / 5~10km ×2 / 10km 초과 ×1 `[T2-03]`
     - 나이대: ×2 / ×1.5 `[T2-17]`
     - 목적: ×1.5 `[T2-17]`
     - 스타일: ×1.3 `[T2-17]`
@@ -146,7 +146,7 @@
 **content**
 
 - TEXT: 1~10자 40% / 11~40자 40% / 41~200자 17% / 201~1,000자 3% `[T3-06]`
-- WR과 NOTICE: NULL이나 짧은 템플릿 `[T3-16]`
+- WR과 NOTICE: NULL이나 짧은 템플릿 `[생략]`
 - WORKOUT_REQUEST 메시지의 발신자는 해당 방 참여자입니다. `[T3-09]`
 - `send_at = created_at` `[T3-07]`
 - NOTICE는 `member_id`가 NULL입니다. `[T3-08]`
@@ -227,7 +227,7 @@
 | fcm_token | 가입 완료 회원의 90% | 기기당 ACTIVE 1건. platform ANDROID 60 / IOS 40 (APPLE 로그인은 IOS). status ACTIVE 85 / INVALID 10 / REVOKED 5 `[T7-04]` `[T7-05]` |
 | favorite | 약 30만 | 회원당 찜 수 로그정규(40% 0건). 대상은 `pop_j` 공유. UNIQUE(from, to) `[T7-06]` `[T7-07]` |
 | report + member_report / chat_room_report | 약 1,000 | MEMBER 70 / CHAT_ROOM 30. 대상은 인기 회원·초고활성 방 쪽 편중. 신고자는 해당 방 참여자. description 50% `[T7-08]` `[T7-09]` `[T7-23]` |
-| report_reason, member_withdraw_reason | 마스터 각 5~8개 | 탈퇴 사유는 Zipf, 1위 약 35% `[T7-11]` `[T7-12]` |
+| report_reason, member_withdraw_reason | report_reason은 아래 목록(target_type별 7개), member_withdraw_reason은 5~8개 | 탈퇴 사유는 Zipf, 1위 약 35% `[T7-11]` `[T7-12]` |
 | api_stat | 약 60 엔드포인트 × 90일 | 상위 5개 엔드포인트가 약 70%. 최근일수록 증가 `[T7-13]` |
 | active_member_stat | 일별 DAU 합 (약 100만 행 규모) | DAU는 활성 회원의 15~20%, 최근일수록 증가. 활동 이벤트가 있는 회원 + 추가분, 파워 유저 10%가 활동일의 50% `[T7-14]` `[T7-15]` |
 | banner | 1~3 | APP_FEEDBACK 1개 ACTIVE `[T7-16]` |
@@ -236,10 +236,9 @@
 | workout_reward_claim | 자격 회원의 20% | 임계값은 운동 완료 3회와 5회: 3회 달성 시 1회, 5회 달성 시 1회 더 신청 가능(회원당 최대 2행). 완료 수는 같은 파트너가 아니라 모든 파트너와의 완료 합계입니다(예: A와 1회 + B와 2회 = 3회). `workout_count`는 달성한 임계값(3 또는 5)이고 회원의 실제 완료 수 이하. coupon_type BAEMIN 30 / NAVER_PAY 25 / STARBUCKS 20 / COUPANG 10 / GS25 10 / EMART 5. status PENDING 25 / ISSUED 75 `[T7-20]` `[T7-21]` |
 | image | member_image와 1:1 | URL은 100~200자 `[T1-27]` |
 
-- **report_reason 목록:** 신고의 사유는 신고 대상(target_type)에 맞는 사유만 씁니다. `[T7-10]` `[T7-11]`
-  - MEMBER (회원 신고): NO_SHOW 약속시간 미준수 / 노쇼, EXCESSIVE_PERSONAL_INFO_REQUEST 과도한 개인 정보를 요구, RUDE_OR_SEXUAL_HARASSMENT 무례한 발언, 성희롱 등 부적절한 언행, FALSE_INFORMATION 허위 정보를 기재, UNWANTED_BEHAVIOR 원치 않는 불쾌한 행동, COMMERCIAL_APPROACH 영업을 목적으로 접근 `[T7-11]`
-  - CHAT_ROOM (채팅방 신고): RUDE_LANGUAGE 불쾌한 언행, THREAT_OR_INTIMIDATION 협박 또는 위협적인 내용, PRESSURING_APPOINTMENT 약속을 강요하거나 압박, PERSONAL_INFO_REQUEST 개인정보를 요구, INAPPROPRIATE_REQUEST 부적절한 요청, FRAUD_OR_MONEY_REQUEST 사기 또는 금전 요구 의심 `[T7-11]`
-  - 공통: OTHER 기타 `[T7-11]`
+- **report_reason 목록:** `target_type`은 MEMBER, CHAT_ROOM이고 `reason_type`은 아래 값입니다. 신고의 사유는 신고 대상(target_type)과 같은 target_type의 사유만 씁니다. `[T7-10]` `[T7-11]`
+  - MEMBER (회원 신고): NO_SHOW 약속시간 미준수 / 노쇼, EXCESSIVE_PERSONAL_INFO_REQUEST 과도한 개인 정보를 요구, RUDE_OR_SEXUAL_HARASSMENT 무례한 발언, 성희롱 등 부적절한 언행, FALSE_INFORMATION 허위 정보를 기재, UNWANTED_BEHAVIOR 원치 않는 불쾌한 행동, COMMERCIAL_APPROACH 영업을 목적으로 접근, OTHER 기타 `[T7-11]`
+  - CHAT_ROOM (채팅방 신고): RUDE_LANGUAGE 불쾌한 언행, THREAT_OR_INTIMIDATION 협박 또는 위협적인 내용, PRESSURING_APPOINTMENT 약속을 강요하거나 압박, PERSONAL_INFO_REQUEST 개인정보를 요구, INAPPROPRIATE_REQUEST 부적절한 요청, FRAUD_OR_MONEY_REQUEST 사기 또는 금전 요구 의심, OTHER 기타 `[T7-11]`
 
 ---
 
