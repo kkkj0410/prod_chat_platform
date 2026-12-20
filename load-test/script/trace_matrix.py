@@ -5,7 +5,7 @@
 
 docs/load-test/scenario.md 의 조건 문장에 달린 테스트 ID 태그(`[T0-01]`)와
 docs/load-test/scenario-tests.md 의 테스트 표를 읽어, 조건마다 대응 테스트를 한 표로 펼친
-load-test/out/trace_matrix/result/trace-matrix-YYYYMMDD_HHMMSS.md 를 만든다 (자동 생성, 직접 수정 금지).
+load-test/out/trace-matrix/trace-matrix-YYYYMMDD_HHMMSS.md 를 만든다 (자동 생성, 직접 수정 금지).
 AI 분석은 같은 타임스탬프로 docs/load-test/trace-matrix-analysis/analysis-YYYYMMDD_HHMMSS.md 에 작성한다
 (절차: docs/load-test/scenario-verification.md).
 
@@ -28,7 +28,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 DOCS = os.path.join(ROOT, "docs", "load-test")
 SCENARIO = os.path.join(DOCS, "scenario.md")
 TESTS = os.path.join(DOCS, "scenario-tests.md")
-OUT_DIR = os.path.join(ROOT, "load-test", "out", "trace_matrix", "result")
+OUT_DIR = os.path.join(ROOT, "load-test", "out", "trace-matrix")
 
 TAG_RE = re.compile(r"\s*`\[(T\d-\d\d)\]`")
 TEST_ROW_RE = re.compile(r"^\|\s*(T\d-\d\d)\s*\|")

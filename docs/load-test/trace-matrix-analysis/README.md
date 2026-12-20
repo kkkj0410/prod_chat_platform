@@ -1,6 +1,6 @@
 # 추적 매트릭스 AI 분석 (`docs/load-test/trace-matrix-analysis/`)
 
-추적 매트릭스(`load-test/out/trace_matrix/result/trace-matrix-<ts>.md`)를 AI가 분석하고 사람이 검토한 기록을 보관합니다.
+추적 매트릭스(`load-test/out/trace-matrix/trace-matrix-<ts>.md`)를 AI가 분석하고 사람이 검토한 기록을 보관합니다.
 매트릭스 결과는 `out/`(git 제외)에 있지만, 사람이 승인한 판단 근거는 남아야 하므로 이 디렉토리는 git에 올립니다.
 
 ## 파일

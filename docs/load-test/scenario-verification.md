@@ -12,7 +12,7 @@ AI가 생성 스크립트를 보고 시나리오를 역으로 쓰면서 시나�
 | `scenario.md` | 사람 | 데이터 시나리오 원본. 맨 아래 [규모 예외] 절만 규모 때문에 행을 만들지 않는 항목을 적음 | **금지.** 조건 끝 테스트 ID 태그(`[T0-01]`)만 추가·갱신 |
 | `schema.sql` | 사람 | 컬럼 단위 생성 규칙(값 범위, NULL, UNIQUE, 코멘트) 원본 | 금지 (사람이 지시한 수정만) |
 | `scenario-tests.md` | AI 작성 → 사람 확정 | 결과 CSV 검증 테스트 목록. 항목마다 근거(시나리오 절 또는 DDL 컬럼)와 판정 종류 | 가능 (사람 확정 필요) |
-| `load-test/out/trace_matrix/result/trace-matrix-<ts>.md` | 스크립트 | 조건 ↔ 테스트 추적 매트릭스. 실행마다 타임스탬프 파일로 쌓임 (git 제외) | 금지 (자동 생성) |
+| `load-test/out/trace-matrix/trace-matrix-<ts>.md` | 스크립트 | 조건 ↔ 테스트 추적 매트릭스. 실행마다 타임스탬프 파일로 쌓임 (git 제외) | 금지 (자동 생성) |
 | `trace-matrix-analysis/analysis-<ts>.md` | AI 작성 → 사람 검토 | 매트릭스 분석: 불일치·빈틈마다 이유와 타당성. 같은 타임스탬프의 매트릭스와 짝 (git 포함) | 가능 (사람 결정은 AI가 기록) |
 | `load-test/script/trace_matrix.py` | AI | 매트릭스 생성 스크립트 | 가능 |
 
@@ -39,7 +39,7 @@ AI가 생성 스크립트를 보고 시나리오를 역으로 쓰면서 시나�
 ```bash
 python load-test/script/trace_matrix.py
 ```
-`load-test/out/trace_matrix/result/trace-matrix-YYYYMMDD_HHMMSS.md`가 새로 만들어지고, 짝이 될 분석 파일 경로가 함께 출력됩니다.
+`load-test/out/trace-matrix/trace-matrix-YYYYMMDD_HHMMSS.md`가 새로 만들어지고, 짝이 될 분석 파일 경로가 함께 출력됩니다.
 
 | 절 | 내용 | 확인할 것 |
 | :--- | :--- | :--- |

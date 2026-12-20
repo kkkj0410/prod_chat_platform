@@ -22,7 +22,7 @@
 | **회원 수 기준 대용량 생성 (500만)** | `load-test/data-gen/member_data.py` | `--members`(활성, 기본 312.5만 → member 500만) 기준으로 채팅 도메인 역산. `archive/chat_message_data.py`를 import해 분포 공유. TEXT 메시지·그 읽음 상태·notification은 생성 제외 (사유·예상 규모는 파일 상단 docstring) |
 | **데이터 시나리오 확인 (원본)** | `docs/load-test/scenario.md`<br>`docs/load-test/schema.sql` | 사람이 정의한 시나리오 원본과 컬럼 단위 생성 규칙(DDL). AI 수정 금지, 생성 스크립트보다 우선 |
 | **시나리오 검증 절차 (작업 방식)** | `docs/load-test/scenario-verification.md` | 시나리오 원본 고정 → 테스트 목록 작성 → 태그 연결 → 추적 매트릭스로 빈틈 확인 → 사용자에게 이유별 보고 → 결정 반영 순서. 테스트 목록이나 시나리오 태그를 다루기 전에 먼저 읽을 것 |
-| **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`load-test/out/trace_matrix/result/` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 `trace-matrix-YYYYMMDD_HHMMSS.md`로 출력 (자동 생성, git 제외). 실행: `python load-test/script/trace_matrix.py` |
+| **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`load-test/out/trace-matrix/` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 `trace-matrix-YYYYMMDD_HHMMSS.md`로 출력 (자동 생성, git 제외). 실행: `python load-test/script/trace_matrix.py` |
 | **추적 매트릭스 AI 분석** | `docs/load-test/trace-matrix-analysis/` | 매트릭스와 같은 타임스탬프의 `analysis-*.md`. 불일치·빈틈마다 이유와 타당성, 사람 결정 기록 (git 포함). 구성은 디렉토리 `README.md` |
 | **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 결과 CSV가 시나리오를 지키는지 확인할 테스트 항목(ID·근거·판정). 사람이 확정한 뒤 테스트 코드 작성 |
 | **모의 데이터 분포 수정** | `load-test/data-gen/archive/chat_message_data.py` | [보관] 메시지 기준 생성기이자 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `member_data.py`가 import하므로 분포 수정은 여기서 |
