@@ -36,7 +36,7 @@ KNOWN = {
 REPORT_HEADER = "시나리오 측정값 / 산출 리포트"
 
 
-def test_id(name: str) -> str:
+def parse_test_id(name: str) -> str:
     m = re.match(r"test_T(\d+)_(\d+)", name)
     return f"T{m.group(1)}-{m.group(2)}" if m else name
 
@@ -75,7 +75,7 @@ def main() -> int:
 
     passed, unexpected, known, missing = [], [], [], defaultdict(list)
     for tc in ET.parse(xml_path).getroot().iter("testcase"):
-        tid = test_id(tc.get("name", ""))
+        tid = parse_test_id(tc.get("name", ""))
         sec = re.search(r"test_s(\d)", tc.get("classname", "") + tc.get("file", ""))
         sec = sec.group(1) if sec else "?"
         bad = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
