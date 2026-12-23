@@ -25,6 +25,7 @@
 | **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`load-test/out/trace-matrix/` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 `trace-matrix-YYYYMMDD_HHMMSS.md`로 출력 (자동 생성, git 제외). 실행: `python load-test/script/trace_matrix.py` |
 | **추적 매트릭스 AI 분석** | `docs/load-test/trace-matrix-analysis/` | 매트릭스와 같은 타임스탬프의 `analysis-*.md`. 불일치·빈틈마다 이유와 타당성, 사람 결정 기록 (git 포함). 구성은 디렉토리 `README.md` |
 | **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 결과 CSV가 시나리오를 지키는지 확인할 테스트 항목(ID·근거·판정). 사람이 확정한 뒤 테스트 코드 작성 |
+| **시나리오 검증 테스트 코드** | `load-test/tests/support.py`<br>`load-test/tests/test_s*.py` | `scenario-tests.md` 항목을 pytest로 구현 (함수명에 ID, 예: `test_T0_01_...`). 공통 헬퍼(청크 CSV 읽기, 회원 상태, DDL 파싱, 비율 허용 오차, 산출 리포트)는 `support.py`. §0~§8 전체 구현(`test_s0_time.py` ~ `test_s8_ddl.py`). 메시지 단위 검사(§3·§4)는 chat_message 색인을 메모리에 올려 전체 규모에서 약 4GB 필요. 실행: `load-test`에서 `uv run pytest` (환경변수 `SCENARIO_DATA_DIR`, `SCENARIO_NOW`, `SCENARIO_CHUNK`) |
 | **모의 데이터 분포 수정** | `load-test/data-gen/archive/chat_message_data.py` | [보관] 메시지 기준 생성기이자 분포 상수 원본 (건수, Zipf 인기도, 시간대/지역 가중치 등). `member_data.py`가 import하므로 분포 수정은 여기서 |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
