@@ -6,7 +6,8 @@ dependencies = [
     "pymysql",
     "numpy",
     "pandas",
-    "requests"
+    "requests",
+    "pyarrow>=27.0.0",
 ]
 
 [dependency-groups]

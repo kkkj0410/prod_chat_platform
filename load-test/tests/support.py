@@ -2,7 +2,7 @@
 
 - 대상 CSV: 환경변수 SCENARIO_DATA_DIR (기본 load-test/out/data). 헤더 포함, NULL = \\N, 불리언 = 0/1.
 - 기준 시각: 환경변수 SCENARIO_NOW (기본 2026-11-16 12:00:00, 생성기 --now 기본값과 같아야 함).
-- 대용량 CSV는 CHUNK 행 단위로 읽고, 필요한 컬럼만 남깁니다.
+- 대용량 CSV는 필요한 컬럼만 읽습니다. load()는 pyarrow로 한 번에(멀티스레드), iter_chunks()는 CHUNK 행 단위로 읽습니다.
 - 판정 규칙(공통 규칙 '판정 종류'):
   - 비율: 목표 5% 이상은 ±2%p, 5% 미만은 목표 × 0.7~1.3
   - 산출: 실패시키지 않고 report()로 값만 남김 (pytest 종료 시 요약 출력)
@@ -17,7 +17,8 @@ from typing import Iterable, Iterator, Mapping
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import union_categoricals
+import pyarrow as pa
+import pyarrow.csv as pacsv
 
 ROOT = Path(__file__).resolve().parents[2]  # 저장소 루트
 DATA_DIR = Path(os.environ.get("SCENARIO_DATA_DIR", ROOT / "load-test" / "out" / "data"))
@@ -53,20 +54,25 @@ def iter_chunks(table: str, cols: Iterable[str], dtype: Mapping[str, str] | None
 
 @lru_cache(maxsize=None)
 def load(table: str, cols: tuple[str, ...], dates: tuple[str, ...] = (), cats: tuple[str, ...] = ()) -> pd.DataFrame:
-    """청크로 읽어 합친 DataFrame (세션 캐시, 호출한 쪽에서 수정 금지).
+    """필요한 컬럼만 pyarrow로 읽은 DataFrame (세션 캐시, 호출한 쪽에서 수정 금지).
 
-    dates: datetime64로 변환, cats: category로 변환 (메모리 절약)
+    dates: datetime64[us]로 변환, cats: category로 변환 (메모리 절약)
+    값은 \\N만 NULL로 보고 빈 문자열은 그대로 둠 (iter_chunks와 같은 규칙)
     """
-    parts = []
-    for c in iter_chunks(table, cols, dtype={k: "category" for k in cats}):
-        for d in dates:
-            c[d] = pd.to_datetime(c[d], format=TS_FMT)
-        parts.append(c)
-    if not parts:
-        return pd.DataFrame({c: pd.Series(dtype="object") for c in cols})
-    out = pd.concat([p.drop(columns=list(cats)) for p in parts], ignore_index=True)
-    for k in cats:
-        out[k] = pd.Categorical(union_categoricals([p[k] for p in parts]))
+    types = {d: pa.timestamp("s") for d in dates}
+    types.update({k: pa.dictionary(pa.int32(), pa.string()) for k in cats})
+    tb = pacsv.read_csv(csv_path(table), convert_options=pacsv.ConvertOptions(
+        include_columns=list(cols), column_types=types, null_values=["\\N"], strings_can_be_null=True,
+        quoted_strings_can_be_null=False))
+    for i, f in enumerate(tb.schema):         # pyarrow가 스스로 날짜로 추론한 컬럼은 원문 문자열로 되돌림 (pandas read_csv와 같게)
+        if f.name not in dates and (pa.types.is_timestamp(f.type) or pa.types.is_date(f.type)):
+            tb = tb.set_column(i, f.name, tb.column(i).cast(pa.string()))
+    out = tb.to_pandas()
+    for c, f in zip(tb.column_names, tb.schema):
+        if pa.types.is_null(f.type):          # 값이 전부 NULL인 컬럼: pandas read_csv처럼 float NaN
+            out[c] = np.full(len(out), np.nan)
+    for d in dates:
+        out[d] = out[d].astype("datetime64[us]")
     return out[list(cols)]
 
 
