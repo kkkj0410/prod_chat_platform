@@ -30,6 +30,7 @@
 | **[보관] 메시지 기준 생성기** | `load-test/data-gen/archive/chat_message_data.py` | 전체 테이블을 만들던 이전 생성기 (수정 금지, 현재 파이프라인에서 쓰지 않음) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
+| **시나리오 검증 결과 요약** | `load-test/script/scenario_test_report.py` | `load-test/tests` 전체를 실행하고 실패를 확인 필요 / 알려진 실패(`KNOWN` 목록) / 생략 테이블(CSV 없음)로 나눠 터미널에 요약. `--data-dir`, `-k`, `--measure`(측정값 리포트). 확인 필요가 0이면 종료 코드 0. load-test에서 `uv run python script/scenario_test_report.py` |
 | **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
 | **채팅 조회용 계정/방 목록 생성 (보관)** | `load-test/data-gen/archive/chat_message_login.py` | [보관] JWT + 회원별 최근 방(recent_rooms)/나머지 방(other_rooms) 추출. archive k6 채팅 조회 스크립트용 |
