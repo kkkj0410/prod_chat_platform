@@ -2,7 +2,9 @@
 
 - 대상 CSV: 환경변수 SCENARIO_DATA_DIR (기본 load-test/out/data). 헤더 포함, NULL = \\N, 불리언 = 0/1.
 - 기준 시각: 환경변수 SCENARIO_NOW (기본 2026-11-16 12:00:00, 생성기 --now 기본값과 같아야 함).
-- 대용량 CSV는 필요한 컬럼만 읽습니다. load()는 pyarrow로 한 번에(멀티스레드), iter_chunks()는 CHUNK 행 단위로 읽습니다.
+- load(): 테이블을 처음 읽을 때 CSV 전체를 pyarrow로 한 번 읽어 <데이터 폴더>/.cache/<테이블>.parquet 로 저장하고,
+  이후에는 컬럼 조합과 상관없이 parquet에서 필요한 컬럼만 꺼냅니다. CSV 크기·수정 시각이 바뀌면 다시 만듭니다.
+  iter_chunks()는 CSV를 CHUNK 행 단위로 직접 읽습니다.
 - 판정 규칙(공통 규칙 '판정 종류'):
   - 비율: 목표 5% 이상은 ±2%p, 5% 미만은 목표 × 0.7~1.3
   - 산출: 실패시키지 않고 report()로 값만 남김 (pytest 종료 시 요약 출력)
@@ -18,7 +20,9 @@ from typing import Iterable, Iterator, Mapping
 import numpy as np
 import pandas as pd
 import pyarrow as pa
+import pyarrow.compute as pac
 import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parents[2]  # 저장소 루트
 DATA_DIR = Path(os.environ.get("SCENARIO_DATA_DIR", ROOT / "load-test" / "out" / "data"))
@@ -52,25 +56,61 @@ def iter_chunks(table: str, cols: Iterable[str], dtype: Mapping[str, str] | None
     )
 
 
+CACHE_DIR = DATA_DIR / ".cache"      # load.py는 데이터 폴더 바로 아래 *.csv만 적재하므로 하위 폴더는 영향 없음
+CACHE_VERSION = "1"                  # 캐시 형식을 바꾸면 올려서 기존 parquet를 무효화
+
+
+def _table(table: str, cols: tuple[str, ...]) -> pa.Table:
+    """테이블의 필요한 컬럼 (parquet 캐시 우선, 없거나 낡았으면 CSV 전체를 한 번 읽어 캐시 생성)"""
+    src = csv_path(table)
+    st = src.stat()
+    key = f"{CACHE_VERSION}:{st.st_size}:{st.st_mtime_ns}".encode()
+    cache = CACHE_DIR / f"{table}.parquet"
+    if cache.exists():
+        try:
+            pf = pq.ParquetFile(cache)
+            if (pf.schema_arrow.metadata or {}).get(b"csv_key") == key:
+                return pf.read(columns=list(cols))
+        except Exception:                # 깨진 캐시는 다시 만듦
+            pass
+    tb = pacsv.read_csv(src, convert_options=pacsv.ConvertOptions(
+        null_values=["\\N"], strings_can_be_null=True, quoted_strings_can_be_null=False))
+    tb = tb.replace_schema_metadata({b"csv_key": key})
+    CACHE_DIR.mkdir(exist_ok=True)
+    tmp = cache.with_suffix(".tmp")
+    pq.write_table(tb, tmp)
+    os.replace(tmp, cache)               # 중간에 끊겨도 깨진 캐시가 남지 않게
+    return tb.select(list(cols))
+
+
 @lru_cache(maxsize=None)
 def load(table: str, cols: tuple[str, ...], dates: tuple[str, ...] = (), cats: tuple[str, ...] = ()) -> pd.DataFrame:
-    """필요한 컬럼만 pyarrow로 읽은 DataFrame (세션 캐시, 호출한 쪽에서 수정 금지).
+    """필요한 컬럼만 담은 DataFrame (세션 캐시, 호출한 쪽에서 수정 금지).
 
     dates: datetime64[us]로 변환, cats: category로 변환 (메모리 절약)
     값은 \\N만 NULL로 보고 빈 문자열은 그대로 둠 (iter_chunks와 같은 규칙)
     """
-    types = {d: pa.timestamp("s") for d in dates}
-    types.update({k: pa.dictionary(pa.int32(), pa.string()) for k in cats})
-    tb = pacsv.read_csv(csv_path(table), convert_options=pacsv.ConvertOptions(
-        include_columns=list(cols), column_types=types, null_values=["\\N"], strings_can_be_null=True,
-        quoted_strings_can_be_null=False))
-    for i, f in enumerate(tb.schema):         # pyarrow가 스스로 날짜로 추론한 컬럼은 원문 문자열로 되돌림 (pandas read_csv와 같게)
-        if f.name not in dates and (pa.types.is_timestamp(f.type) or pa.types.is_date(f.type)):
-            tb = tb.set_column(i, f.name, tb.column(i).cast(pa.string()))
+    tb = _table(table, cols)
+    for i, f in enumerate(tb.schema):
+        c = tb.column(i)
+        if f.name in dates:
+            if pa.types.is_string(f.type):
+                c = pac.strptime(c, format=TS_FMT, unit="s")
+            elif not pa.types.is_timestamp(f.type):      # 전부 NULL(null 타입)·날짜만 있는 컬럼
+                c = c.cast(pa.timestamp("s"))
+        elif f.name in cats:
+            c = c.cast(pa.string()).dictionary_encode()
+        elif pa.types.is_timestamp(f.type):
+            # pyarrow가 스스로 날짜로 추론한 컬럼은 원문 문자열로 (pandas read_csv와 같게).
+            # parquet는 초 단위를 밀리초로 저장하므로 초 단위로 되돌린 뒤 문자열로 ('.000' 방지)
+            c = c.cast(pa.timestamp("s")).cast(pa.string())
+        elif pa.types.is_date(f.type):
+            c = c.cast(pa.string())
+        tb = tb.set_column(i, f.name, c)
     out = tb.to_pandas()
-    for c, f in zip(tb.column_names, tb.schema):
-        if pa.types.is_null(f.type):          # 값이 전부 NULL인 컬럼: pandas read_csv처럼 float NaN
-            out[c] = np.full(len(out), np.nan)
+    for f in tb.schema:
+        if pa.types.is_null(f.type):     # 값이 전부 NULL인 컬럼: pandas read_csv처럼 float NaN
+            out[f.name] = np.full(len(out), np.nan)
     for d in dates:
         out[d] = out[d].astype("datetime64[us]")
     return out[list(cols)]
