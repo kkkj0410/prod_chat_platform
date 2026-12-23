@@ -1,27 +1,10 @@
-"""§5 리뷰 계열 (scenario-tests.md T5-01 ~ T5-11)"""
+"""§5 리뷰 계열 (scenario-tests.md T5-01 ~ T5-11, T5-07은 생략: 사용자 결정 2026-12-23)"""
 import numpy as np
 import pandas as pd
 
 from support import (
     DAY, NOW, check_ratio, histories, load, reviews, violations,
 )
-
-# T5-07 긍정·부정 태그 구분: review_tag.display_text 기준 고정 목록 (사용자 결정 2026-12-23)
-POSITIVE_TAGS = {
-    "열정적이에요", "끝까지 함께해요", "집중해서 운동해요",
-    "매너가 좋아요", "배려심이 깊어요", "존중해줘요",
-    "약속을 잘 지켜요", "시간 약속이 철저해요",
-    "운동 자세가 좋아요", "운동을 잘 알려줘요", "같이 하면 동기부여돼요",
-    "대화가 즐거워요", "응답이 빨라요", "소통이 잘 돼요",
-}
-NEGATIVE_TAGS = {
-    "운동에 집중하지 않아요", "중간에 포기해요",
-    "말투가 불편해요", "매너가 아쉬워요",
-    "지각했어요", "연락 없이 늦었어요", "약속을 어겼어요",
-    "자세 지적이 과해요",
-    "답장이 느려요", "소통이 어려워요",
-}
-
 
 def tags() -> pd.DataFrame:
     return load("review_tag", ("review_tag_id", "review_category_id", "display_text", "seq"))
@@ -98,19 +81,6 @@ def test_T5_06_tags_per_review():
     fails = check_ratio("T5-06 리뷰당 태그 수", label.value_counts(),
                         {"0개": 15, "1개": 20, "2개": 25, "3개": 20, "4개": 12, "5개": 8})
     fails += violations("리뷰 내 태그 중복", rel.duplicated(["review_id", "review_tag_id"], keep=False), rel)
-    assert not fails, "\n".join(fails)
-
-
-def test_T5_07_tag_polarity():
-    """GOOD은 긍정 태그만, BAD는 부정 태그만 (긍정·부정은 display_text 고정 목록)"""
-    tg = tags().set_index("review_tag_id")["display_text"]
-    unknown = sorted(set(tg) - POSITIVE_TAGS - NEGATIVE_TAGS)
-    rel = relations()
-    df = rel.assign(review_type=rel["review_id"].map(reviews().set_index("review_id")["type"].astype(str)),
-                    text=rel["review_tag_id"].map(tg))
-    fails = [f"긍정·부정 목록에 없는 태그: {unknown}"] if unknown else []
-    fails += violations("GOOD 리뷰에 긍정 아닌 태그", (df["review_type"] == "GOOD") & ~df["text"].isin(POSITIVE_TAGS), df)
-    fails += violations("BAD 리뷰에 부정 아닌 태그", (df["review_type"] == "BAD") & ~df["text"].isin(NEGATIVE_TAGS), df)
     assert not fails, "\n".join(fails)
 
 

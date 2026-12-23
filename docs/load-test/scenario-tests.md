@@ -15,7 +15,8 @@
 - **용어:** `활성` = member 중 `signup_at` 있고 `deleted_at` NULL / `미완료` = `signup_at` NULL / `탈퇴` = `deleted_at` 있음.
   - `가입 완료` = **활성 + 탈퇴** (사용자 결정 2026-12-20). 단 §1 규모의 "가입 완료 62.5%"와 §2·§7의 "활성 회원"은 활성만 뜻함.
 - **대상 데이터:** `load-test/out/data` (member 500만 출력). 대용량 CSV는 청크 단위로 읽음 (사용자 결정 2026-12-20).
-- **T2-11 삭제 (사용자 결정 2026-12-23):** CSV에서는 상한 때문에 EXPIRE가 된 요청과 원래 EXPIRE를 구분할 수 없어 테스트하지 않음. 검사 가능한 부분은 T2-10(파트너 50명 이하)과 T2-05(PENDING은 7일 이내)가 다룸
+- **T2-11 삭제 (사용자 결정 2026-12-23):** CSV에서는 상한 때문에 EXPIRE가 된 요청과 원래 EXPIRE를 구분할 수 없어 테스트하지 않음(`scenario.md` 해당 문장을 나눠 `[생략]`). 검사 가능한 부분은 T2-10(파트너 50명 이하)과 T2-05(PENDING은 7일 이내)가 다룸
+- **T5-07 삭제 (사용자 결정 2026-12-23):** review_tag에는 긍정·부정을 나타내는 컬럼(ENUM 등)이 없고 태그 목록도 시나리오·DDL에 없어 데이터로 검사할 근거가 없음. `scenario.md` 해당 조건은 `[생략]`
 - **테스트 코드:** `load-test/tests/test_s0_time.py` ~ `test_s8_ddl.py` (함수명에 ID). 코드를 쓰며 AI가 정한 해석은 맨 아래 "테스트 코드 해석" 절에 있음 (사람 확인 필요)
 - **불일치 처리:** 테스트로 확정된 불일치는 항목별로 사람이 결정 (생성기 수정 / 문서에 예외로 수용). `archive/chat_message_data.py`는 수정하지 않음.
 
@@ -139,7 +140,6 @@
 | T5-04 | §5 type/score | GOOD 75 / NORMAL 18 / BAD 7, score는 GOOD 80~100 / NORMAL 40~70 / BAD 0~30 | 비율 / 불변식 |
 | T5-05 | §5 나머지 | is_private 15%, content 있음 60%, content 길이 10~50 60 / 50~200 30 / 200~500 10 | 비율 |
 | T5-06 | §5 tag_relation | 리뷰당 태그 수 0 15 / 1 20 / 2 25 / 3 20 / 4 12 / 5 8, 최대 5개, 리뷰 내 태그 중복 없음 | 비율 / 불변식 |
-| T5-07 | §5 tag_relation | GOOD은 긍정 태그만, BAD는 부정 태그만. 긍정·부정은 review_tag.display_text 고정 목록으로 구분 (사용자 결정 2026-12-23, 목록은 `load-test/tests/test_s5_review.py`) | 불변식 |
 | T5-08 | §5 tag_relation | 카테고리 안에서 상위 3개 태그가 약 50% | 비율 |
 | T5-09 | §5 tag_count | review_tag_count = review_tag_relation을 (받은 회원, 태그)로 집계한 값과 정확히 일치, UNIQUE(member, tag) | 불변식 |
 | T5-10 | §5 reminder | completed+24h ≤ NOW이고 그 시점까지 리뷰 없는 history마다 정확히 1행, sent_at = completed+24h, type REVIEW_24H | 불변식 |
