@@ -1,399 +1,642 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FitBuddy 부하테스트용 가짜 데이터 CSV 생성기 (회원 수 기준)
+FitBuddy 부하테스트용 합성 데이터 CSV 생성기: 주변 회원 조회 API 전용 (회원 수 기준)
 =========================================================================
-■ 크기 기준: --members N (가입 완료 활성 회원 수, 기본 3,125,000)
-   - member 전체 = 활성 + 가입 미완료 + 탈퇴 (62.5 : 19.2 : 18.3) = 활성 × 1.6 → 기본 500만.
-   - 회원 도메인(address / workout_time / term / image / token / favorite / feedback / DAU 통계 등)은 활성 회원 수에 비례.
-   - 채팅 도메인은 명세 비율(활성 10만 ↔ 메시지 978만)로 '가상' 메시지 규모(활성 × 97.8)를 잡고,
-     archive/chat_message_data.py 와 같은 로직으로 partner_request → chat_room → workout_request → history → review 를 역산.
-   - 분포·비율 상수와 회원/마스터/저볼륨 테이블 생성 로직은 archive/chat_message_data.py 를 import 해 그대로 사용한다.
-     (시나리오 수정은 archive/chat_message_data.py 상수만 고치면 양쪽에 반영됨)
+■ 대상 API: GET /api/v1/members/local/{seed} (docs/api/README.md)
+   API가 읽는 7개 테이블만 생성합니다 (사용자 결정 2026-12-23).
+     member, address, member_image, image          ← 후보 조회 (삭제 여부, 서울 좌표 범위, PROFILE 사진, 속성 필터)
+     workout_partner_request                       ← 후보별 최신 파트너 요청 상태
+     chat_room, chat_participant                   ← ACCEPT 요청의 채팅방 id
+   그 밖의 테이블(workout_partner, workout_time, term, 채팅 메시지, 운동 요청, 리뷰, 알림, 통계 등)은 만들지 않으며,
+   출력 폴더에 이전 실행의 해당 CSV가 남아 있으면 삭제합니다 (load.py가 폴더 안 CSV를 모두 적재하므로).
 
-■ 생성 제외 데이터 (기본값 member 500만 기준, 단일 테이블 20GB 초과 또는 그에 종속된 데이터)
-   ┌────────────────────────────────┬──────────────────────────┬─────────────────────────────────────────┐
-   │ 대상                            │ 500만 기준 예상 규모     │ 처리                                    │
-   ├────────────────────────────────┼──────────────────────────┼─────────────────────────────────────────┤
-   │ chat_message 의 TEXT 타입       │ 약 2.6억 행 / 약 52GB    │ 행 생성 안 함. WORKOUT_REQUEST / NOTICE │
-   │                                │                          │ 타입은 생성(workout_request·            │
-   │                                │                          │ chat_notice_message 의 NOT NULL FK)     │
-   │ message_read_status 의 TEXT분   │ 약 2.6억 행 / 약 17GB    │ 참조할 TEXT 메시지가 없어 제외.         │
-   │                                │                          │ WORKOUT_REQUEST 메시지분만 생성         │
-   │ notification (테이블 전체)      │ 약 1.4억 행 / 약 31GB    │ 생성 안 함. 실행 시 출력 폴더의 이전    │
-   │                                │                          │ notification.csv 삭제(ID 불일치 방지)   │
-   └────────────────────────────────┴──────────────────────────┴─────────────────────────────────────────┘
-   - TEXT 메시지는 방별 '건수'만 계산해 방 등급, chat_room.last_message_at, 부하 등급(heavy/normal/light) 산정에 사용.
-   - active_member_stat(DAU) 활동 이벤트에서 TEXT 발송 활동이 빠짐 (파트너 요청·운동 요청·리뷰 활동 + 가중 랜덤으로 채움).
-   - 실행 로그(generation_log.txt)에 제외 항목의 실제 예상 행 수·용량이 출력된다.
-   - 위 표의 수치는 --members 100000 실행 결과를 선형 외삽한 값.
+■ 근거: docs/load-test/scenario.md, docs/load-test/schema.sql (생성기 동작은 시나리오 근거가 아님)
+   검증: load-test/tests (생략한 테이블의 테스트는 CSV 없음으로 실패하는 것이 정상, 사용자 결정 2026-12-23)
+   archive/chat_message_data.py 는 import하지 않습니다 (분포 상수 중 시나리오에 없는 값만 참고해 옮김).
 
-   - 참고: 명세 밀도에서는 인기 회원이 파트너 상한(50명)에 걸려 partner ACCEPT 비율이 약 25%로 명세(35%)보다 낮게 나온다.
+■ 생략한 테이블에서 계산되는 값 (원본이 없는 상태로 계산, 사용자 결정 2026-12-23)
+   - member.score = 36 (리뷰 없음), chat_room.last_message_at = NULL (메시지 없음)
+   - member.member_withdraw_reason_id = NULL (member_withdraw_reason 미생성)
 
-■ 리소스 (기본값 500만 기준, 100K 실행 외삽): 출력 CSV 합계 약 34GB (최대 파일 workout_request_snapshot 약 5.5GB),
-   기존 out/data 를 덮어쓰므로 디스크 여유 = 34GB - 기존 out/data 용량 이상 필요. 메모리 사용량은 전체 규모 미검증.
+■ 파트너 요청 생성 방식
+   1) 응답 유형(수락 35 / 거절 15 / 취소 5 / 무응답 45)을 먼저 뽑음
+   2) 요청 시각: 무응답은 시나리오 분포(최근 7일 33 / 8~30일 37 / 31~90일 30) 그대로.
+      응답한 요청은 '요청 후 응답 지연'이 NOW를 넘지 않아야 하므로 (요청 일, 지연) 결합분포를 IPF로 맞춰
+      요청 시각 분포와 지연 분포(1h 이내 30 / 1~24h 40 / 1~7일 30)를 둘 다 지킴. 시간대(§0)는 기각 샘플링으로 반영
+   3) 보내는 회원: 그 시각에 이미 가입한 활성 회원 중 로그정규(σ) 가중치로 선택
+   4) 받는 회원: 거리 구간 배수(2km ×8 / 5km ×4 / 10km ×2 / 그 밖 ×1) × 인기도 pop_j 로 읍면동 → 회원을 뽑고,
+      나이대·목적·스타일·경력·성별 배수와 '그 시각에 가입했는지'는 기각 샘플링으로 반영
+   5) 제약: 수락 이후 그 쌍의 요청 없음, 같은 방향 PENDING 뒤 재요청 없음, 같은 방향 최대 3건, 양방향 동시 PENDING 없음
+   6) 파트너 상한 50명: 수락을 응답 시각 순으로 처리해 상한을 넘으면 7일 지난 요청은 EXPIRE, 최근 7일 요청은 PENDING
+      (보정 없음 → 최종 PENDING이 15%보다 높게 나옴, 사용자 결정 2026-12-23)
+
+■ 부하 테스트 계정 등급 (member_login.py 가 email 로 등급을 읽음)
+   활성 회원을 파트너 요청 수(보낸 + 받은) 순으로 heavy 5% / normal 25% / light 70% 로 나눠 email = {tier}{순위}@email.com.
+   채팅 메시지를 만들지 않으므로 채팅 수는 점수에 넣지 않음.
+
 ■ 실행 예
    python member_data.py                                   # 활성 312.5만 (member 500만)
    python member_data.py --members 100000 --out ./small    # 소규모 검증
-■ 출력: <out>/*.csv (헤더 포함, NULL = \\N, 불리언 = 0/1) + <out>/load_data.sql + <out>/generation_log.txt
+■ 출력: <out>/*.csv (헤더 포함, NULL = \\N) + <out>/load_data.sql + <out>/generation_log.txt
 =========================================================================
 """
 import argparse
 import os
+import re
 import sys
 import time
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive"))   # 분포 원본은 archive 에 보관
-import chat_message_data as cd
-from chat_message_data import (DAY, HOUR, PR_ST, PR_CONTENT, PR_CONTENT_P, WR_ST, NOTICE_TYPES, NOTICE_TEXT,
-                               UNREAD_BUCKETS)
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_OUT = os.path.normpath(os.path.join(HERE, "..", "out", "data"))
+SCHEMA = os.path.normpath(os.path.join(HERE, "..", "..", "docs", "load-test", "schema.sql"))
 
 # =====================================================================
-# CONFIG
+# 시나리오 값 (scenario.md 절 번호)
 # =====================================================================
-DEFAULT_ACTIVE = 3_125_000          # member 전체 500만 = 활성 312.5만 + 미완료 96만 + 탈퇴 91.5만
-CALIB_SAMPLE_MSGS = 2_000_000       # 크기 보정은 이 규모(가상 메시지)로 축소 실행 후 비례 확대
-FULL_CALIB_PASSES, FULL_CALIB_TOL = 3, .05   # 전체 규모 재보정 최대 횟수 / 허용 오차
-CHUNK_ROWS = 2_000_000              # 대용량 테이블 CSV 분할 쓰기 단위
-EXCLUDED_TABLES = ["notification"]  # 테이블 전체 제외 (위 docstring 참조)
-BYTES_PER_ROW = dict(chat_message=215, message_read_status=69, notification=235)   # 기존 출력 실측, 제외 용량 추정용
+DEFAULT_ACTIVE = 3_125_000                       # [규모 예외] 활성 312.5만 → member 500만
+STATUS_SHARE = (.625, .192, .183)                # §1 활성 / 미완료 / 탈퇴
+D_DAYS = 90                                      # §0 운영 기간
+SIGNUP_WIN, SIGNUP_P = [(0, 30), (30, 60), (60, 90)], [.45, .33, .22]          # §0 signup_at (일)
+TOD_TARGET = np.array([.40, .20, .25, .15])      # §0 시간대: 평일 18~24 / 평일 9~18 / 주말 12~24 / 기타
+GENDER_MALE_P = .80                              # §1
+AGE_P = [.065, .504, .356, .067, .008]           # §1 10대 / 20대 / 30대 / 40대 / 50대+
+AGE_LO, AGE_HI = np.array([14, 20, 30, 40, 50]), np.array([19, 29, 39, 49, 60])
+PROV, PROV_P = ["KAKAO", "GOOGLE", "APPLE"], [.725, .146, .129]                   # §1
+INTRO_P = .50                                    # §1
+DONG_K = (10, 25)                                # §1 구당 읍면동 10~25개 (Zipf)
+JITTER_M = 45                                    # §1 같은 읍면동 좌표는 서로 100m 이내 → 중심에서 반경 45m
+PROFILE_P = .85                                  # §1 PROFILE 1장
+WORKOUT_P = [.45, .25, .15, .15]                 # §1 WORKOUT 0~3장
+IMAGE_DELETED_P = .05                            # §1 image.deleted_at
+URL_LEN = (100, 200)                             # §7 image.url
+REQ_PER_ACTIVE = 10                              # §2 활성 10만 ↔ 요청 100만
+RESP_P = [.35, .15, .05, .45]                    # §2 수락 / 거절 / 취소 / 무응답
+REQ_WIN, REQ_P = [(0, 7), (7, 30), (30, 90)], [.33, .37, .30]                    # §0 파트너 requested_at (일)
+DELAY_P = (.30, .40, .30)                        # §0 responded_at: ≤1h / 1~24h / 1~7일
+BAND_KM, BAND_MULT = [2, 5, 10], [8, 4, 2, 1]    # §2 거리 배수
+AFF = dict(age_same=2.0, age_adj=1.5, goal=1.5, style=1.3, exp=1.2, gender=2.0)  # §2
+POP_ZIPF_S = 0.8                                 # §2 수신 Zipf(s≈0.8) + 상한 clamp
+CONTENT, CONTENT_P = ["TOGETHER", "LIGHT", "BURN", "ONE_MORE_SET", "CHALLENGE", "SEAT"], [.25, .25, .15, .15, .10, .10]
+PARTNER_CAP = 50                                 # §0
+TIER_RATIO = [("heavy", .05), ("normal", .25), ("light", .70)]
+
+# ── 시나리오에 값이 없어 정한 생성 파라미터 (테스트 대상 아님 또는 테스트 결과로 조정) ──
+SEND_SIGMA = 0.8                 # 발송 가중치 로그정규 σ (시나리오 σ=1 → 가입 시각 제약으로 쏠림이 커져 낮춤, T2-01로 조정)
+POP_CLAMP_Q = 0.0002             # 인기도 상한: 상위 0.02% 회원의 값으로 자름 (T2-02로 조정)
+DONG_ZIPF_S = 1.0
+DONG_SPREAD_KM = 2.2             # 구 중심에서 읍면동 중심까지 최대 거리
+HEIGHT = {0: (174.0, 6.0), 1: (161.5, 5.5)}      # 남, 여 (평균, 표준편차) cm
+BMI = {0: (24.0, 3.0), 1: (21.0, 2.5)}
+GOALS = ["WEIGHT_LOSS", "STRENGTH_GAIN", "ENDURANCE", "BODY_CORRECTION", "STRESS_RELIEF", "PERFORMANCE_GOAL",
+         "HEALTH_MAINTENANCE"]
+GOAL_P = [.30, .25, .08, .08, .08, .06, .15]
+STYLES = ["CARDIO", "STRENGTH", "TENSION", "BALANCE", "PERFORMANCE", "PARTNER"]
+STYLE_M = np.array([[.35, .10, .10, .25, .05, .15], [.03, .45, .30, .07, .07, .08], [.40, .05, .05, .15, .25, .10],
+                    [.10, .15, .25, .35, .05, .10], [.20, .10, .15, .20, .05, .30], [.10, .20, .10, .15, .35, .10],
+                    [.20, .10, .10, .35, .05, .20]])
+EXPS = ["JUST_STARTED", "UNDER_ONE_YEAR", "ONE_TO_THREE_YEARS", "FOUR_TO_SIX_YEARS", "OVER_SEVEN_YEARS"]
+EXP_P = [.20, .25, .27, .15, .13]
+GU = [("강남구", 37.5172, 127.0473), ("강동구", 37.5301, 127.1238), ("강북구", 37.6396, 127.0257),
+      ("강서구", 37.5509, 126.8495), ("관악구", 37.4784, 126.9516), ("광진구", 37.5385, 127.0824),
+      ("구로구", 37.4954, 126.8874), ("금천구", 37.4519, 126.8955), ("노원구", 37.6542, 127.0568),
+      ("도봉구", 37.6688, 127.0471), ("동대문구", 37.5744, 127.0396), ("동작구", 37.5124, 126.9393),
+      ("마포구", 37.5663, 126.9019), ("서대문구", 37.5791, 126.9368), ("서초구", 37.4837, 127.0324),
+      ("성동구", 37.5634, 127.0369), ("성북구", 37.5894, 127.0167), ("송파구", 37.5145, 127.1059),
+      ("양천구", 37.5169, 126.8664), ("영등포구", 37.5264, 126.8962), ("용산구", 37.5324, 126.9906),
+      ("은평구", 37.6027, 126.9291), ("종로구", 37.5735, 126.9790), ("중구", 37.5641, 126.9979),
+      ("중랑구", 37.6063, 127.0926)]
+INTROS = ["같이 운동하실 분 찾아요", "주 3회 헬스장 다녀요", "러닝 메이트 구합니다", "초보지만 열심히 해요", "퇴근 후 운동해요"]
+PASSWORD = "$2a$10$xhq5hVbNIBakzVhy3/rkZOXuCz57cABh6hMYUfoiwusdtfq5qLOl."
+OUT_TABLES = ["member", "address", "image", "member_image", "workout_partner_request", "chat_room", "chat_participant"]
+CHUNK_ROWS = 2_000_000
+DAY, HOUR = 86400, 3600
+
+# 실행 시 설정
+NOW = START = 0
+rng: np.random.Generator = np.random.default_rng(0)
+WRITTEN: list[tuple[str, list[str], int]] = []
+
+
+class Tee:
+    def __init__(self, *s): self.s = s
+    def write(self, x):
+        for f in self.s: f.write(x); f.flush()          # 파일로 넘겨도 진행 로그가 바로 보이게
+    def flush(self):
+        for f in self.s: f.flush()
 
 
 # =====================================================================
 # 공용
 # =====================================================================
-def write_big(name, n, build, chunk=CHUNK_ROWS):
-    """build(slice) -> DataFrame 을 chunk 행씩 이어 쓴다 (cd.write 와 같은 CSV 포맷)."""
-    path = os.path.join(cd.C.out_dir, f"{name}.csv")
-    cols = []
-    for i, lo in enumerate(range(0, max(n, 1), chunk)):
-        df = build(slice(lo, min(lo + chunk, n)))
+def dt_col(sec: np.ndarray) -> pd.Series:
+    """epoch 초 → datetime (음수는 NULL)"""
+    s = pd.Series(np.asarray(sec, dtype=np.int64).astype("datetime64[s]"))
+    return s.mask(np.asarray(sec) < 0)
+
+
+def write_table(name: str, n: int, build) -> None:
+    """build(lo, hi) -> DataFrame 을 CHUNK_ROWS 행씩 이어 씀"""
+    path = os.path.join(OUT, f"{name}.csv")
+    cols: list[str] = []
+    for i, lo in enumerate(range(0, max(n, 1), CHUNK_ROWS)):
+        df = build(lo, min(lo + CHUNK_ROWS, n))
         df.to_csv(path, mode="w" if i == 0 else "a", header=(i == 0), index=False, na_rep="\\N",
                   date_format="%Y-%m-%d %H:%M:%S", lineterminator="\n", encoding="utf-8")
         cols = list(df.columns)
-    cd.TABLES.append((name, cols, n))
-    print(f"  {name:<45s}{n:>12,d}")
+    WRITTEN.append((name, cols, n))
+    print(f"  {name:<30s}{n:>14,d}")
 
 
-def gb(rows, name):
-    return rows * BYTES_PER_ROW[name] / 1024 ** 3
+def tod_bucket(ts: np.ndarray) -> np.ndarray:
+    day = ts // DAY
+    wd = (day + 3) % 7                                   # 1970-01-01 = 목요일, 월=0
+    h = (ts % DAY) // HOUR
+    we = wd >= 5
+    return np.select([~we & (h >= 18), ~we & (h >= 9) & (h < 18), we & (h >= 12)], [0, 1, 2], 3)
+
+
+NATURAL = np.array([30, 45, 24, 69]) / 168               # 일주일 중 각 시간대 시간 비중
+TOD_ACC = (TOD_TARGET / NATURAL) / (TOD_TARGET / NATURAL).max()
+
+
+def sample_times(age_lo: np.ndarray, age_hi: np.ndarray) -> np.ndarray:
+    """나이(NOW − 시각, 초)가 [lo, hi] 안이고 §0 시간대 분포를 따르는 시각 (기각 샘플링)"""
+    lo = np.asarray(age_lo, np.float64)
+    hi = np.asarray(age_hi, np.float64)
+    out = np.empty(len(lo), np.int64)
+    todo = np.arange(len(lo))
+    while todo.size:
+        t = (NOW - rng.uniform(lo[todo], hi[todo])).astype(np.int64)
+        ok = rng.random(todo.size) < TOD_ACC[tod_bucket(t)]
+        out[todo[ok]] = t[ok]
+        todo = todo[~ok]
+    return out
+
+
+def window_ages(n: int, wins, probs) -> tuple[np.ndarray, np.ndarray]:
+    w = rng.choice(len(wins), n, p=probs)
+    lo = np.array([a for a, _ in wins], np.float64)[w] * DAY
+    hi = np.array([b for _, b in wins], np.float64)[w] * DAY
+    return lo, hi
+
+
+def categorical_rows(cum: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    """행마다 다른 누적분포 cum[row]에서 한 번씩 뽑기 (cum: K×M, 마지막 열 1)"""
+    K, M = cum.shape
+    flat = (cum + np.arange(K)[:, None]).ravel()
+    u = rows + rng.random(len(rows)) * (1 - 1e-12)
+    return np.searchsorted(flat, u, side="right") - rows * M
 
 
 # =====================================================================
-# 채팅 도메인 크기 역산
+# member 군
 # =====================================================================
-def calibrate():
-    """가상 메시지 목표(활성 × 97.8)에 맞는 파트너 요청 수를 축소 규모에서 보정한 뒤 전체 규모로 1회 생성."""
-    tgt = cd.C.target_msgs
-    k = max(1, tgt // CALIB_SAMPLE_MSGS)
-    st = tgt / k
-    n_req = int(st / (22.0 * cd.PR_P_ACCEPT))
-    P = None
-    for it in range(cd.CALIB_MAX_ITER):
-        P = cd.plan(n_req)
-        err = (P.total - st) / st
-        share = float(np.mean(cd.NOW_TS - P.W["req"] < DAY))
-        print(f"  [보정 {it + 1}] 1/{k} 규모 partner_request≈{len(P.pr['s']):,} rooms={len(P.ro.a):,} "
-              f"가상 메시지={P.total:,} ({err:+.2%}) / WR 24h내 {share:.1%}")
-        if (abs(err) < cd.CALIB_TOL and abs(share - cd.WR_RECENT_TARGET) < .03) or it == cd.CALIB_MAX_ITER - 1:
+def build_members(n_active: int) -> dict:
+    n_total = int(round(n_active / STATUS_SHARE[0]))
+    n_inc = int(round(n_total * STATUS_SHARE[1]))
+    n_wd = n_total - n_active - n_inc
+    status = rng.permutation(np.r_[np.zeros(n_active, np.int8), np.ones(n_inc, np.int8), np.full(n_wd, 2, np.int8)])
+    signed = status != 1
+
+    signup = np.full(n_total, -1, np.int64)
+    lo, hi = window_ages(int(signed.sum()), SIGNUP_WIN, SIGNUP_P)
+    signup[signed] = sample_times(lo, hi)
+    created = np.where(signed, np.maximum(signup - rng.integers(60, 1800, n_total), START),
+                       NOW - rng.integers(0, D_DAYS * DAY, n_total))
+    order = np.argsort(created, kind="stable")            # member_id는 created_at 순
+    status, signed, signup, created = status[order], signed[order], signup[order], created[order]
+    deleted = np.where(status == 2, signup + (rng.random(n_total) * (NOW - signup)).astype(np.int64), -1)
+
+    gender = (rng.random(n_total) >= GENDER_MALE_P).astype(np.int8)          # 0 남 / 1 여
+    ag = rng.choice(5, n_total, p=AGE_P)
+    age = rng.integers(AGE_LO[ag], AGE_HI[ag] + 1)
+    now_d = pd.Timestamp(NOW, unit="s")
+    anchor = pd.to_datetime(pd.DataFrame({"year": now_d.year - age, "month": now_d.month, "day": now_d.day}))
+    birthday = (anchor - pd.to_timedelta(rng.integers(0, 365, n_total), unit="D")).to_numpy()
+    h_mu = np.where(gender == 0, HEIGHT[0][0], HEIGHT[1][0]); h_sd = np.where(gender == 0, HEIGHT[0][1], HEIGHT[1][1])
+    height = np.clip(np.rint(rng.normal(h_mu, h_sd)), 140, 205).astype(np.int64)
+    b_mu = np.where(gender == 0, BMI[0][0], BMI[1][0]); b_sd = np.where(gender == 0, BMI[0][1], BMI[1][1])
+    weight = np.clip(np.rint(np.clip(rng.normal(b_mu, b_sd), 16, 40) * (height / 100) ** 2), 35, 160).astype(np.int64)
+    goal = rng.choice(len(GOALS), n_total, p=GOAL_P)
+    style = categorical_rows(np.cumsum(STYLE_M / STYLE_M.sum(1, keepdims=True), 1), goal)
+    exp = rng.choice(len(EXPS), n_total, p=EXP_P)
+    prov = rng.choice(3, n_total, p=PROV_P)
+    intro = signed & (rng.random(n_total) < INTRO_P)
+    print(f"  member 전체 {n_total:,} = 활성 {n_active:,} / 미완료 {n_inc:,} / 탈퇴 {n_wd:,}")
+    return dict(n=n_total, status=status, signed=signed, signup=signup, created=created, deleted=deleted,
+                gender=gender, ag=ag, birthday=birthday, height=height, weight=weight, goal=goal, style=style,
+                exp=exp, prov=prov, intro=intro)
+
+
+def build_addresses(M: dict) -> dict:
+    """가입 완료 회원당 1건. 읍면동 중심 좌표 + 반경 45m 지터"""
+    idx = np.flatnonzero(M["signed"])
+    n = len(idx)
+    gu = rng.integers(0, len(GU), n)
+    k_per_gu = rng.integers(DONG_K[0], DONG_K[1] + 1, len(GU))
+    dong_gu = np.repeat(np.arange(len(GU)), k_per_gu)
+    dong_no = np.concatenate([np.arange(k) for k in k_per_gu])
+    r = DONG_SPREAD_KM * np.sqrt(rng.random(len(dong_gu))); th = rng.uniform(0, 2 * np.pi, len(dong_gu))
+    glat = np.array([g[1] for g in GU])[dong_gu]; glng = np.array([g[2] for g in GU])[dong_gu]
+    dlat = glat + r * np.sin(th) / 111.32
+    dlng = glng + r * np.cos(th) / (111.32 * np.cos(np.radians(glat)))
+    start = np.r_[0, np.cumsum(k_per_gu)[:-1]]
+    dong = np.empty(n, np.int64)
+    for g in range(len(GU)):
+        sel = np.flatnonzero(gu == g)
+        K = k_per_gu[g]
+        w = 1 / np.arange(1, K + 1) ** DONG_ZIPF_S
+        dong[sel] = start[g] + rng.choice(K, len(sel), p=w / w.sum())
+    rr = JITTER_M * np.sqrt(rng.random(n)); tt = rng.uniform(0, 2 * np.pi, n)
+    lat = dlat[dong] + rr * np.sin(tt) / 111_320
+    lng = dlng[dong] + rr * np.cos(tt) / (111_320 * np.cos(np.radians(dlat[dong])))
+    member_dong = np.full(M["n"], -1, np.int64)
+    member_dong[idx] = dong
+    return dict(idx=idx, dong=dong, lat=lat, lng=lng, dong_gu=dong_gu, dong_no=dong_no, dlat=dlat, dlng=dlng,
+                member_dong=member_dong)
+
+
+def emit_member_group(M: dict, A: dict) -> None:
+    gname = np.array([g[0] for g in GU], dtype=object)
+    dname = np.array([f"{GU[g][0][:-1]}{k + 1}동" for g, k in zip(A["dong_gu"], A["dong_no"])], dtype=object)
+    n = len(A["idx"])
+    road = rng.integers(1, 300, n); no = rng.integers(1, 200, n)
+
+    def addr(lo, hi):
+        mi = A["idx"][lo:hi]; d = A["dong"][lo:hi]
+        g = gname[A["dong_gu"][d]]
+        return pd.DataFrame(dict(
+            address_id=np.arange(lo + 1, hi + 1), member_id=mi + 1, created_at=dt_col(M["signup"][mi]),
+            updated_at=dt_col(M["signup"][mi]), deleted_at=None, si_do="서울", si_gun_gu=g, eup_myeon_dong=dname[d],
+            lat=A["lat"][lo:hi].round(6), lng=A["lng"][lo:hi].round(6),
+            full_address=[f"서울 {a} {b} 테스트로{r}길 {k}" for a, b, r, k in
+                          zip(g.tolist(), dname[d].tolist(), road[lo:hi].tolist(), no[lo:hi].tolist())]))
+    write_table("address", n, addr)
+
+    # image / member_image (1:1, id 같음). 가입 완료 회원: PROFILE 85% 1장, WORKOUT 0~3장
+    s = np.flatnonzero(M["signed"])
+    prof = s[rng.random(len(s)) < PROFILE_P]
+    wk_n = rng.choice(4, len(s), p=WORKOUT_P)
+    wk_m = np.repeat(s, wk_n)
+    wk_seq = (np.arange(len(wk_m)) - np.repeat(np.cumsum(wk_n) - wk_n, wk_n) + 1) * 100
+    mem = np.r_[prof, wk_m]
+    is_prof = np.r_[np.ones(len(prof), bool), np.zeros(len(wk_m), bool)]
+    seq = np.r_[np.full(len(prof), -1), wk_seq]
+    o = np.lexsort((seq, mem))                                     # 회원별로 묶어 id 부여
+    mem, is_prof, seq = mem[o], is_prof[o], seq[o]
+    ni = len(mem)
+    cr = np.minimum(M["signup"][mem] + rng.integers(60, 3600, ni), NOW)
+    dele = np.full(ni, -1, np.int64)
+    n_del = int(round(ni * IMAGE_DELETED_P))
+    cand = np.flatnonzero(~is_prof)                               # 삭제는 WORKOUT 사진에서 (부족하면 PROFILE까지)
+    if len(cand) < n_del:
+        cand = np.arange(ni)
+    pick = rng.choice(cand, n_del, replace=False)
+    dele[pick] = cr[pick] + (rng.random(n_del) * (NOW - cr[pick])).astype(np.int64)
+    base = "https://cdn.fitbuddy-test.com/images/"
+    pool = "".join(rng.choice(list("0123456789abcdef"), 8000))
+
+    def mi_df(lo, hi):
+        sq = seq[lo:hi]
+        return pd.DataFrame(dict(
+            member_image_id=np.arange(lo + 1, hi + 1), member_id=mem[lo:hi] + 1, image_id=np.arange(lo + 1, hi + 1),
+            created_at=dt_col(cr[lo:hi]), updated_at=dt_col(cr[lo:hi]), deleted_at=None,
+            seq=pd.Series(sq, dtype="Int64").where(sq >= 0, pd.NA),
+            type=np.where(is_prof[lo:hi], "PROFILE", "WORKOUT")))
+
+    def img_df(lo, hi):
+        L = rng.integers(URL_LEN[0], URL_LEN[1] + 1, hi - lo) - len(base) - 4
+        st = rng.integers(0, 8000 - 200, hi - lo)
+        return pd.DataFrame(dict(
+            image_id=np.arange(lo + 1, hi + 1), created_at=dt_col(cr[lo:hi]), updated_at=dt_col(cr[lo:hi]),
+            deleted_at=dt_col(dele[lo:hi]),
+            url=[base + pool[a:a + b] + ".jpg" for a, b in zip(st.tolist(), L.tolist())]))
+    write_table("member_image", ni, mi_df)
+    write_table("image", ni, img_df)
+
+
+# =====================================================================
+# 파트너 요청
+# =====================================================================
+def request_times(n: int, resp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """요청 시각과 응답 지연(초, 무응답은 -1). 응답한 요청은 (요청 일, 지연 시간) 결합분포를 IPF로 맞춤"""
+    t = np.empty(n, np.int64)
+    delay = np.full(n, -1, np.int64)
+    none = resp == 3
+    lo, hi = window_ages(int(none.sum()), REQ_WIN, REQ_P)
+    t[none] = sample_times(lo, hi)
+
+    days = np.arange(D_DAYS)
+    tk = np.where(days < 7, REQ_P[0] / 7, np.where(days < 30, REQ_P[1] / 23, REQ_P[2] / 60))
+    hours = np.arange(7 * 24)
+    tj = np.where(hours == 0, DELAY_P[0], np.where(hours < 24, DELAY_P[1] / 23, DELAY_P[2] / 144))
+    F = np.clip(((days[:, None] + 1) * 24 - (hours[None, :] + 0.5)) / 24, 0, 1)   # 일 k 안에서 지연 j가 가능한 비율
+    u, v = np.ones(D_DAYS), np.ones(len(hours))
+    for _ in range(2000):
+        u = tk / (F @ v)
+        v = tj / (F.T @ u)
+    P = (F * u[:, None] * v[None, :]).ravel()
+    P /= P.sum()
+    resp_idx = np.flatnonzero(~none)
+    cell = rng.choice(len(P), len(resp_idx), p=P)
+    k, j = cell // len(hours), cell % len(hours)
+    d = np.where(j == 0, rng.integers(60, HOUR, len(j)), j * HOUR + rng.integers(0, HOUR, len(j)))
+    t[resp_idx] = sample_times(np.maximum(k * DAY, d), (k + 1) * DAY)
+    delay[resp_idx] = d
+    return t, delay
+
+
+def pick_receivers(snd: np.ndarray, t: np.ndarray, M: dict, A: dict, act: np.ndarray, pop: np.ndarray) -> np.ndarray:
+    """거리 배수 × pop 제안분포 + (나이·목적·스타일·경력·성별 배수, 가입 시각) 기각. 실패하면 -1"""
+    mdong = A["member_dong"][act]
+    D = len(A["dlat"])
+    pop_d = np.bincount(mdong, weights=pop, minlength=D)
+    la, lo = np.radians(A["dlat"]), np.radians(A["dlng"])
+    h = np.sin((la[:, None] - la[None, :]) / 2) ** 2 + np.cos(la[:, None]) * np.cos(la[None, :]) * \
+        np.sin((lo[:, None] - lo[None, :]) / 2) ** 2
+    dist = 2 * 6371 * np.arcsin(np.sqrt(h))
+    mult = np.array(BAND_MULT, float)[np.searchsorted(BAND_KM, dist, side="right")]
+    W = mult * pop_d[None, :]
+    cum = np.cumsum(W / W.sum(1, keepdims=True), 1)
+    cum[:, -1] = 1.0
+    o = np.argsort(mdong, kind="stable")                   # 읍면동별로 정렬한 활성 회원
+    pc = np.cumsum(pop[o])
+    dstart = np.r_[0.0, pc][np.searchsorted(mdong[o], np.arange(D))]
+    ag, gl, st, ex, gd = (M[c][act] for c in ("ag", "goal", "style", "exp", "gender"))
+    signup = M["signup"][act]
+    fmax = AFF["age_same"] * AFF["goal"] * AFF["style"] * AFF["exp"] * AFF["gender"]
+
+    out = np.full(len(snd), -1, np.int64)
+    todo = np.arange(len(snd))
+    for _ in range(500):
+        if not todo.size:
             break
-        n_req = max(100, int(n_req * st / P.total))
-        m0 = float(np.clip(cd.WR_MASS[0] * (cd.WR_RECENT_TARGET / max(share, 1e-3)) ** .8, .005, .6))
-        rest = np.array(cd.WR_MASS[1:]) / np.sum(cd.WR_MASS[1:]) * (1 - m0)
-        cd.WR_MASS[:] = [m0] + rest.tolist()
-    if k == 1:
-        return P
-    # 전체 규모에서는 밀도가 높아 파트너 상한(50명)에 걸리는 수락이 늘어나므로 오차가 크면 재보정
-    n_full = int(n_req * tgt / P.total)
-    for it in range(FULL_CALIB_PASSES):
-        P = None
-        P = cd.plan(n_full)
-        err = (P.total - tgt) / tgt
-        print(f"  [전체 규모 {it + 1}] partner_request≈{len(P.pr['s']):,} rooms={len(P.ro.a):,} "
-              f"가상 메시지={P.total:,} ({err:+.2%})")
-        if abs(err) < FULL_CALIB_TOL:
-            break
-        n_full = int(n_full * tgt / P.total)
-    return P
+        s = snd[todo]
+        e = categorical_rows(cum, mdong[s])
+        u = dstart[e] + rng.random(todo.size) * pop_d[e]
+        r = o[np.minimum(np.searchsorted(pc, u, side="right"), len(pc) - 1)]
+        gap = np.abs(ag[s] - ag[r])
+        f = np.where(gap == 0, AFF["age_same"], np.where(gap == 1, AFF["age_adj"], 1.0)) \
+            * np.where(gl[s] == gl[r], AFF["goal"], 1.0) * np.where(st[s] == st[r], AFF["style"], 1.0) \
+            * np.where(ex[s] == ex[r], AFF["exp"], 1.0) * np.where(gd[s] == gd[r], AFF["gender"], 1.0)
+        ok = (r != s) & (signup[r] <= t[todo]) & (rng.random(todo.size) < f / fmax)
+        out[todo[ok]] = r[ok]
+        todo = todo[~ok]
+    return out
+
+
+def group_start(keys_sorted: np.ndarray) -> np.ndarray:
+    """정렬된 키 배열에서 각 원소가 속한 그룹의 시작 위치"""
+    new = np.r_[True, keys_sorted[1:] != keys_sorted[:-1]]
+    return np.maximum.accumulate(np.where(new, np.arange(len(keys_sorted)), 0))
+
+
+def build_requests(M: dict, A: dict) -> dict:
+    act = np.flatnonzero(M["status"] == 0)
+    n_act = len(act)
+    R = REQ_PER_ACTIVE * n_act
+    resp = rng.choice(4, R, p=RESP_P).astype(np.int8)                  # 0 수락 1 거절 2 취소 3 무응답
+    t, delay = request_times(R, resp)
+
+    # 보내는 회원: 그 시각까지 가입한 활성 회원 중 로그정규 가중치
+    sw = rng.lognormal(0, SEND_SIGMA, n_act)
+    so = np.argsort(M["signup"][act], kind="stable")
+    s_sorted = M["signup"][act][so]
+    cw = np.cumsum(sw[so])
+    n_el = np.searchsorted(s_sorted, t, side="right")
+    keep = n_el > 0
+    u = rng.random(R) * cw[np.maximum(n_el, 1) - 1]
+    snd = so[np.minimum(np.searchsorted(cw, u, side="right"), n_act - 1)]
+
+    # 받는 회원: 인기도 pop_j = Zipf(순위 비율)^-s, 상위 POP_CLAMP_Q 값으로 자름
+    rank = rng.permutation(n_act) + 1
+    pop = np.minimum((rank / n_act) ** -POP_ZIPF_S, POP_CLAMP_Q ** -POP_ZIPF_S)
+    rcv = np.full(R, -1, np.int64)
+    for lo in range(0, R, 4_000_000):
+        sl = slice(lo, min(lo + 4_000_000, R))
+        rcv[sl] = pick_receivers(snd[sl], t[sl], M, A, act, pop)
+    keep &= rcv >= 0
+    print(f"  요청 후보 {R:,} / 가입 시각·수신자 조건으로 제외 {int((~keep).sum()):,}")
+    snd, rcv, t, delay, resp = snd[keep], rcv[keep], t[keep], delay[keep], resp[keep]
+    pending = (resp == 3) & (NOW - t <= 7 * DAY)
+
+    # 제약 1: 수락 이후 같은 쌍(양방향) 요청 없음
+    pair = np.minimum(snd, rcv).astype(np.int64) * n_act + np.maximum(snd, rcv)
+    o = np.lexsort((t, pair))
+    gs = group_start(pair[o])
+    acc_t = np.where(resp[o] == 0, t[o], np.iinfo(np.int64).max)
+    first_acc = np.minimum.reduceat(acc_t, np.unique(gs))[np.searchsorted(np.unique(gs), gs)]
+    drop = np.zeros(len(t), bool)
+    drop[o[t[o] > first_acc]] = True
+    # 제약 2·3: 같은 방향 PENDING 뒤 재요청 없음, 같은 방향 최대 3건
+    dkey = snd.astype(np.int64) * n_act + rcv
+    o = np.lexsort((t, dkey))
+    o = o[~drop[o]]
+    gs = group_start(dkey[o])
+    pos = np.arange(len(o)) - gs
+    pend_t = np.where(pending[o], t[o], np.iinfo(np.int64).max)
+    ug = np.unique(gs)
+    first_pend = np.minimum.reduceat(pend_t, ug)[np.searchsorted(ug, gs)]
+    drop[o[(t[o] > first_pend) | (pos >= 3)]] = True
+    n_pair_drop = int(drop.sum())
+    keep = ~drop
+    snd, rcv, t, delay, resp, pending = snd[keep], rcv[keep], t[keep], delay[keep], resp[keep], pending[keep]
+
+    # 파트너 상한 50명: 응답 시각 순으로 수락 처리
+    status = np.where(resp == 1, 1, np.where(resp == 2, 2, np.where(pending, 0, 4))).astype(np.int8)  # 0 P 1 R 2 C 3 A 4 E
+    acc = np.flatnonzero(resp == 0)
+    acc = acc[np.argsort(t[acc] + delay[acc], kind="stable")]
+    deg = [0] * n_act
+    ok_acc = np.zeros(len(acc), bool)
+    for i, (a, b) in enumerate(zip(snd[acc].tolist(), rcv[acc].tolist())):
+        if deg[a] < PARTNER_CAP and deg[b] < PARTNER_CAP:
+            deg[a] += 1; deg[b] += 1
+            ok_acc[i] = True
+    status[acc[ok_acc]] = 3
+    over = acc[~ok_acc]
+    recent = NOW - t[over] <= 7 * DAY
+    status[over] = np.where(recent, 0, 4)
+    delay[over] = -1
+    delay[(status == 0) | (status == 4)] = -1                           # 응답 시각은 수락·거절·취소만
+    # 제약 4: 양방향 동시 PENDING 없음 (늦은 쪽 제거)
+    p = np.flatnonzero(status == 0)
+    pk = pd.DataFrame({"i": p, "a": snd[p], "b": rcv[p], "t": t[p]})
+    both = pk.merge(pk, left_on=["a", "b"], right_on=["b", "a"], suffixes=("", "_r"))
+    drop2 = both.loc[both["t"] > both["t_r"], "i"].to_numpy()
+    drop2 = np.union1d(drop2, both.loc[(both["t"] == both["t_r"]) & (both["a"] > both["b"]), "i"].to_numpy())
+    keep = np.ones(len(t), bool); keep[drop2] = False
+    print(f"  제약으로 제거: 쌍 제약 {n_pair_drop:,}건 / 양방향 PENDING {len(drop2):,}건 | "
+          f"상한 초과 수락 {len(over):,}건 (7일 이내 → PENDING {int(recent.sum()):,})")
+    snd, rcv, t, delay, status = snd[keep], rcv[keep], t[keep], delay[keep], status[keep]
+
+    o = np.argsort(t, kind="stable")                                   # id는 요청 시각 순
+    snd, rcv, t, delay, status = snd[o], rcv[o], t[o], delay[o], status[o]
+    content = rng.choice(len(CONTENT), len(t), p=CONTENT_P)
+    return dict(act=act, snd=act[snd], rcv=act[rcv], t=t, delay=delay, status=status, content=content)
+
+
+def emit_requests(P: dict) -> None:
+    names = np.array(["PENDING", "REJECT", "CANCEL", "ACCEPT", "EXPIRE"], dtype=object)
+    cont = np.array(CONTENT, dtype=object)
+    n = len(P["t"])
+    responded = np.where(P["delay"] >= 0, P["t"] + P["delay"], -1)
+    updated = np.where(responded >= 0, responded, np.where(P["status"] == 4, P["t"] + 7 * DAY, P["t"]))
+
+    def df(lo, hi):
+        return pd.DataFrame(dict(
+            workout_partner_request_id=np.arange(lo + 1, hi + 1), from_member_id=P["snd"][lo:hi] + 1,
+            to_member_id=P["rcv"][lo:hi] + 1, created_at=dt_col(P["t"][lo:hi]), updated_at=dt_col(updated[lo:hi]),
+            status=names[P["status"][lo:hi]], requested_at=dt_col(P["t"][lo:hi]), content=cont[P["content"][lo:hi]],
+            responded_at=dt_col(responded[lo:hi])))
+    write_table("workout_partner_request", n, df)
+
+    acc = np.flatnonzero(P["status"] == 3)
+    acc = acc[np.argsort(responded[acc], kind="stable")]
+    nr = len(acc)
+    one = np.minimum(P["snd"][acc], P["rcv"][acc]) + 1
+    two = np.maximum(P["snd"][acc], P["rcv"][acc]) + 1
+    cr = responded[acc]
+
+    def room(lo, hi):
+        return pd.DataFrame(dict(chat_room_id=np.arange(lo + 1, hi + 1), created_at=dt_col(cr[lo:hi]),
+                                 updated_at=dt_col(cr[lo:hi]), deleted_at=None, type="PRIVATE", last_message_at=None))
+    write_table("chat_room", nr, room)
+    rid = np.repeat(np.arange(1, nr + 1), 2)
+    mem = np.column_stack([one, two]).ravel()
+    pcr = np.repeat(cr, 2)
+
+    def part(lo, hi):
+        return pd.DataFrame(dict(chat_participant_id=np.arange(lo + 1, hi + 1), chat_room_id=rid[lo:hi],
+                                 member_id=mem[lo:hi], created_at=dt_col(pcr[lo:hi]), updated_at=dt_col(pcr[lo:hi]),
+                                 deleted_at=None))
+    write_table("chat_participant", 2 * nr, part)
 
 
 # =====================================================================
-# 채팅 도메인 출력 (TEXT 메시지 / notification 제외)
+# member (등급 email 포함, 마지막에 씀)
 # =====================================================================
-def emit_chat(P):
-    M, rng, NOW = cd.M, cd.rng, cd.NOW_TS
-    aid, NA = M.aid, M.NA
-    dtm, nint = cd.dtm, cd.nint
-    pr, ro, W = P.pr, P.ro, P.W
-    R, nW, nN = len(ro.a), len(W["req"]), len(W["ev_wr"])
-    ids = lambda s: np.arange(s.start + 1, s.stop + 1)
+def emit_member(M: dict, P: dict) -> None:
+    n = M["n"]
+    act = P["act"]
+    activity = np.bincount(P["snd"], minlength=n) + np.bincount(P["rcv"], minlength=n)
+    order = act[np.lexsort((rng.random(len(act)), -activity[act]))]   # 활동 많은 순 (동점은 무작위)
+    tier = np.empty(n, dtype=object)
+    seq = np.zeros(n, np.int64)
+    pos = 0
+    for i, (name, share) in enumerate(TIER_RATIO):
+        cnt = len(order) - pos if i == len(TIER_RATIO) - 1 else int(round(len(order) * share))
+        sel = order[pos:pos + cnt]
+        tier[sel] = name
+        seq[sel] = np.arange(1, cnt + 1)
+        pos += cnt
+    mid = np.arange(1, n + 1)
+    email = np.array([f"user{i}@fitbuddy-test.com" for i in mid.tolist()], dtype=object)
+    email[act] = [f"{tier[i]}{seq[i]}@email.com" for i in act.tolist()]
+    s = M["signed"]
+    upd = np.maximum.reduce([M["created"], M["signup"], M["deleted"]])
 
-    # ---- workout_partner_request ----
-    n = len(pr["s"])
-    upd = np.where(pr["resp"] >= 0, pr["resp"], np.where(pr["st"] == 4, pr["req"] + 7 * DAY, pr["req"]))
-    cont = rng.choice(len(PR_CONTENT), n, p=np.asarray(PR_CONTENT_P) / np.sum(PR_CONTENT_P))
-    PRS, PRC = np.array(PR_ST, dtype=object), np.array(PR_CONTENT, dtype=object)
-    write_big("workout_partner_request", n, lambda s: pd.DataFrame(dict(
-        workout_partner_request_id=ids(s), from_member_id=aid[pr["s"][s]], to_member_id=aid[pr["r"][s]],
-        created_at=dtm(pr["req"][s]), updated_at=dtm(upd[s]), status=PRS[pr["st"][s]],
-        requested_at=dtm(pr["req"][s]), content=PRC[cont[s]], responded_at=dtm(pr["resp"][s]))))
+    def df(lo, hi):
+        sg = s[lo:hi]
+        def opt(vals):  # 미완료 회원은 속성 NULL
+            return pd.Series(vals).where(sg, None)
+        return pd.DataFrame(dict(
+            member_id=mid[lo:hi], member_withdraw_reason_id=None, created_at=dt_col(M["created"][lo:hi]),
+            updated_at=dt_col(upd[lo:hi]), deleted_at=dt_col(M["deleted"][lo:hi]), email=email[lo:hi],
+            password=PASSWORD, role="USER", provider=np.array(PROV, dtype=object)[M["prov"][lo:hi]],
+            provider_id=[f"{PROV[p].lower()}_{i:09d}" for p, i in zip(M["prov"][lo:hi].tolist(), mid[lo:hi].tolist())],
+            signup_at=dt_col(M["signup"][lo:hi]),
+            nickname=opt([f"버디{i}" for i in mid[lo:hi].tolist()]),
+            intro=pd.Series(np.array(INTROS, dtype=object)[rng.integers(0, len(INTROS), hi - lo)]).where(M["intro"][lo:hi], None),
+            gender=opt(np.where(M["gender"][lo:hi] == 0, "MALE", "FEMALE")),
+            birthday=pd.Series(pd.to_datetime(M["birthday"][lo:hi]).strftime("%Y-%m-%d")).where(sg, None),
+            height=pd.Series(M["height"][lo:hi], dtype="Int64").where(sg, pd.NA),
+            weight=pd.Series(M["weight"][lo:hi], dtype="Int64").where(sg, pd.NA),
+            workout_goal=opt(np.array(GOALS, dtype=object)[M["goal"][lo:hi]]),
+            workout_style=opt(np.array(STYLES, dtype=object)[M["style"][lo:hi]]),
+            workout_experience=opt(np.array(EXPS, dtype=object)[M["exp"][lo:hi]]),
+            score=36.0))
+    write_table("member", n, df)
+    print("  등급: " + ", ".join(f"{name} {int((tier == name).sum()):,}" for name, _ in TIER_RATIO))
 
-    # ---- workout_partner (ACCEPT 1:1) ----
-    ida, idb = aid[ro.a], aid[ro.b]
-    one, two = np.minimum(ida, idb), np.maximum(ida, idb)
-    write_big("workout_partner", R, lambda s: pd.DataFrame(dict(
-        workout_partner_id=ids(s), member_one_id=one[s], member_two_id=two[s],
-        created_at=dtm(ro.created[s]), updated_at=dtm(ro.created[s]), deleted_at=None)))
-    rid = np.arange(1, R + 1)
 
-    # ---- chat_message: WORKOUT_REQUEST + NOTICE 만 (TEXT 제외) ----
-    nM = nW + nN
-    m_type = np.r_[np.ones(nW, np.int8), np.full(nN, 2, np.int8)]
-    m_room = np.r_[W["room"], W["room"][W["ev_wr"]]]
-    m_snd = np.r_[W["frm"], np.full(nN, -1)]
-    m_t = np.r_[W["req"], np.minimum(W["ev_t"], NOW)]
-    CONTENTS = np.array(["운동 같이 해요!", "이 시간에 운동 어때요?", "함께 운동해요"] + NOTICE_TEXT, dtype=object)
-    m_c = np.r_[rng.integers(0, 3, nW), 3 + W["ev_ty"]]
-    order = np.argsort(m_t, kind="stable")
-    new_id = np.empty(nM, np.int64); new_id[order] = np.arange(1, nM + 1)
-    o_room, o_t, o_type, o_c = m_room[order], m_t[order], m_type[order], m_c[order]
-    o_snd = np.where(m_snd[order] >= 0, aid[np.maximum(m_snd[order], 0)], -1)
-    TN = np.array(["TEXT", "WORKOUT_REQUEST", "NOTICE"], dtype=object)
-    write_big("chat_message", nM, lambda s: pd.DataFrame(dict(
-        chat_message_id=ids(s), member_id=nint(o_snd[s], o_snd[s] < 0), chat_room_id=rid[o_room[s]],
-        created_at=dtm(o_t[s]), updated_at=dtm(o_t[s]), deleted_at=None, type=TN[o_type[s]],
-        content=CONTENTS[o_c[s]], sent_at=dtm(o_t[s]))))
-    del o_room, o_t, o_type, o_c, o_snd, order
+def write_load_sql() -> None:
+    lines = ["-- 적재 스크립트 (mysql --local-infile=1 로 접속)", "SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0; SET autocommit=0;", ""]
+    path = os.path.abspath(OUT).replace("\\", "/")
+    for name, cols, _ in WRITTEN:
+        cl = ", ".join(f"`{c}`" for c in cols)
+        lines.append(f"LOAD DATA LOCAL INFILE '{path}/{name}.csv' INTO TABLE `{name}` CHARACTER SET utf8mb4 "
+                     f"FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '\"' ESCAPED BY '\\\\' LINES TERMINATED BY '\\n' IGNORE 1 LINES ({cl});")
+        lines.append("COMMIT;")
+    lines.append("SET FOREIGN_KEY_CHECKS=1; SET UNIQUE_CHECKS=1;")
+    open(os.path.join(OUT, "load_data.sql"), "w", encoding="utf-8").write("\n".join(lines))
 
-    # ---- chat_room / chat_participant ----
-    # TEXT 의 마지막 발송 시각은 행을 만들지 않고 해석적으로 추출 (chat_message_data 와 같은 분포):
-    #   저활성(등급 0~1) t = cr + u·min(age,7일), 그 외 t = cr + √u·age  → n개 중 최댓값 u_max = U^(1/n), √ 이면 U^(1/2n)
-    tcnt, tier = P.tcnt, P.tier
-    age = NOW - ro.created
-    low = tier <= 1
-    win = np.where(low, np.minimum(age, 7 * DAY), age)
-    um = rng.random(R) ** (1.0 / (np.where(low, 1.0, 2.0) * np.maximum(tcnt, 1)))
-    t_last = cd.shape_tod(ro.created + (um * win).astype(np.int64), ro.created, NOW)
-    last = np.where(tcnt > 0, t_last, -1).astype(np.int64)
-    np.maximum.at(last, m_room, m_t)
-    lupd = np.where(last >= 0, last, ro.created)
-    write_big("chat_room", R, lambda s: pd.DataFrame(dict(
-        chat_room_id=rid[s], created_at=dtm(ro.created[s]), updated_at=dtm(lupd[s]),
-        deleted_at=None, type="PRIVATE", last_message_at=dtm(last[s]))))
-    del um, t_last, last, lupd, win, age
-    pm = np.stack([ida, idb], 1).reshape(-1); prid = np.repeat(rid, 2); pcr = np.repeat(ro.created, 2)
-    write_big("chat_participant", 2 * R, lambda s: pd.DataFrame(dict(
-        chat_participant_id=ids(s), chat_room_id=prid[s], member_id=pm[s],
-        created_at=dtm(pcr[s]), updated_at=dtm(pcr[s]), deleted_at=None)))
-    del pm, prid, pcr
 
-    # ---- message_read_status: WORKOUT_REQUEST 메시지분만 ----
-    r_room, r_t, rec = W["room"], W["req"], W["to"]
-    r_id = new_id[:nW]
-    key = r_room.astype(np.int64) * 2 + (rec == ro.b[r_room]).astype(np.int64)
-    unread = np.zeros(nW, bool)
-    if nW:
-        o = np.lexsort((-r_t, key)); ks = key[o]
-        gst = np.r_[0, np.flatnonzero(ks[1:] != ks[:-1]) + 1]
-        gc = np.diff(np.r_[gst, nW])
-        rank = np.arange(nW) - np.repeat(gst, gc) + 1
-        G = len(gst)
-        wgt = np.where(NOW - r_t[o][gst] < 7 * DAY, 1.5, .5)
-        pp = np.minimum(1.0, cd.UNREAD_PAIR_P * 2 * R / wgt.sum() * wgt)
-        selg = rng.random(G) < pp
-        b_ = rng.random(G)
-        big = np.exp(rng.uniform(np.log(21), np.log(61), G)).astype(int)
-        U = np.where(b_ < UNREAD_BUCKETS[0], rng.integers(1, 4, G),
-                     np.where(b_ < UNREAD_BUCKETS[0] + UNREAD_BUCKETS[1], rng.integers(4, 21, G), big))
-        U = np.where(selg, np.minimum(U, gc), 0)
-        unread[o] = rank <= np.repeat(U, gc)
-    unread_pairs = len(np.unique(key[unread]))
-    oo = np.argsort(r_id, kind="stable")
-    rd_upd = np.where(unread, r_t, np.minimum(r_t + rng.integers(1, HOUR, nW), NOW))
-    write_big("message_read_status", nW, lambda s: pd.DataFrame(dict(
-        message_read_status_id=ids(s), chat_room_id=rid[r_room[oo[s]]], member_id=aid[rec[oo[s]]],
-        chat_message_id=r_id[oo[s]], created_at=dtm(r_t[oo[s]]), updated_at=dtm(rd_upd[oo[s]]),
-        is_read=(~unread[oo[s]]).astype(int))))
-    del key, unread, oo, rd_upd
+def remove_stale_csv() -> None:
+    """DDL 테이블 중 생성하지 않는 테이블의 이전 CSV 삭제 (load.py가 폴더 안 CSV를 모두 적재하므로)"""
+    tables = re.findall(r"CREATE TABLE `([^`]+)`", open(SCHEMA, encoding="utf-8").read())
+    for t in tables:
+        p = os.path.join(OUT, f"{t}.csv")
+        if t not in OUT_TABLES and os.path.exists(p):
+            os.remove(p)
+            print(f"  [삭제] 이전 {t}.csv (생성하지 않는 테이블)")
 
-    # ---- workout_request / snapshot / notice / history ----
-    wid = np.arange(1, nW + 1)
-    wr_msg_id = new_id[:nW]
-    st = W["st"]
-    hist_idx = np.flatnonzero(st == 4)
-    hist_idx = hist_idx[np.argsort(W["comp_at"][hist_idx], kind="stable")]
-    nH = len(hist_idx)
-    hist_of = np.full(nW, -1, np.int64); hist_of[hist_idx] = np.arange(1, nH + 1)
-    WRS = np.array(WR_ST, dtype=object)
-    write_big("workout_request", nW, lambda s: pd.DataFrame(dict(
-        workout_request_id=wid[s], chat_message_id=wr_msg_id[s], from_member_id=aid[W["frm"][s]],
-        to_member_id=aid[W["to"][s]], created_at=dtm(W["req"][s]), updated_at=dtm(W["upd"][s]), status=WRS[st[s]],
-        location=W["loc"][s], scheduled_at=dtm(W["sched"][s]), requested_at=dtm(W["req"][s]))))
-    sn_i = [np.arange(nW)]; sn_s = [np.zeros(nW, np.int8)]; sn_t = [W["req"]]
-    for mask, code, tt in [((st == 1) | (st == 4), 1, W["acc_at"]), (st == 4, 4, W["comp_at"]), (st == 5, 5, W["exp_at"]),
-                           (st == 2, 2, W["resp"]), (st == 3, 3, W["resp"])]:
-        i = np.flatnonzero(mask); sn_i.append(i); sn_s.append(np.full(len(i), code, np.int8)); sn_t.append(tt[i])
-    si = np.concatenate(sn_i); ss = np.concatenate(sn_s); stt = np.concatenate(sn_t)
-    so2 = np.lexsort((si, stt)); si, ss, stt = si[so2], ss[so2], stt[so2]
-    del sn_i, sn_s, sn_t, so2
-    write_big("workout_request_snapshot", len(si), lambda s: pd.DataFrame(dict(
-        workout_request_snapshot_id=ids(s), workout_request_id=wid[si[s]], chat_message_id=wr_msg_id[si[s]],
-        from_member_id=aid[W["frm"][si[s]]], to_member_id=aid[W["to"][si[s]]], created_at=dtm(W["req"][si[s]]),
-        updated_at=dtm(stt[s]), snapshot_created_at=dtm(stt[s]), snapshot_updated_at=dtm(stt[s]), status=WRS[ss[s]],
-        location=W["loc"][si[s]], scheduled_at=dtm(W["sched"][si[s]]), requested_at=dtm(W["req"][si[s]]))))
-    del si, ss, stt
-    ev_wr, ev_ty, ev_t = W["ev_wr"], W["ev_ty"], np.minimum(W["ev_t"], NOW)
-    hid = np.where(ev_ty == 1, hist_of[ev_wr], -1)
-    notice_msg_id = new_id[nW:]
-    NT = np.array(NOTICE_TYPES, dtype=object)
-    write_big("chat_notice_message", nN, lambda s: pd.DataFrame(dict(
-        chat_notice_message_id=ids(s), chat_message_id=notice_msg_id[s],
-        workout_history_id=nint(np.maximum(hid[s], 0), hid[s] < 0), created_at=dtm(ev_t[s]), updated_at=dtm(ev_t[s]),
-        deleted_at=None, type=NT[ev_ty[s]])))
 
-    h_wr = hist_idx
-    h_a, h_b = aid[W["frm"][h_wr]], aid[W["to"][h_wr]]
-    h_comp = W["comp_at"][h_wr]
-    cd.write("workout_history", pd.DataFrame(dict(
-        workout_history_id=np.arange(1, nH + 1), chat_room_id=rid[W["room"][h_wr]], workout_request_id=wid[h_wr],
-        member_one_id=np.minimum(h_a, h_b), member_two_id=np.maximum(h_a, h_b), created_at=dtm(h_comp), updated_at=dtm(h_comp),
-        deleted_at=None, completed_at=dtm(h_comp))))
-
-    # ---- review 계열 (chat_message_data.emit_chat_and_rest 와 동일) ----
-    post = h_comp + cd.mix(nH, cd.REV_EDGES, cd.REV_MASS).astype(np.int64)
-    feas = post <= NOW
-    will = rng.random(nH) < min(1.0, cd.REVIEW_RATE / max(feas.mean() if nH else 1.0, 1e-9))
-    hi = np.flatnonzero(will & feas); nV = len(hi)
-    coin = rng.random(nV) < .5
-    frm_idx = np.where(coin, W["frm"][h_wr[hi]], W["to"][h_wr[hi]]); to_idx = np.where(coin, W["to"][h_wr[hi]], W["frm"][h_wr[hi]])
-    rt = rng.choice(3, nV, p=cd.REV_TYPE_P)
-    sc = np.select([rt == 0, rt == 1], [rng.integers(80, 101, nV), rng.integers(40, 71, nV)], rng.integers(0, 31, nV))
-    has_c = rng.random(nV) < cd.REV_CONTENT_P
-    rc = cd.make_text(cd.text_lengths(nV, [(10, 50), (50, 200), (200, 500)], [.6, .3, .1])); rc = np.where(has_c, rc, None)
-    rp = post[hi]
-    cd.write("review", pd.DataFrame(dict(
-        review_id=np.arange(1, nV + 1), from_member_id=aid[frm_idx], to_member_id=aid[to_idx], workout_history_id=hi + 1,
-        created_at=dtm(rp), updated_at=dtm(rp), deleted_at=None, is_private=(rng.random(nV) < cd.REV_PRIVATE_P).astype(int),
-        type=np.array(["GOOD", "NORMAL", "BAD"], dtype=object)[rt], score=sc.astype(float), content=rc, posted_at=dtm(rp))))
-    nt = len(M.tag_pos)
-    pos_pool = (rt == 0) | ((rt == 1) & (rng.random(nV) < .6))
-    pool_mask = np.where(pos_pool[:, None], M.tag_pos[None, :], ~M.tag_pos[None, :])
-    rank_in_pool = np.where(M.tag_pos, np.cumsum(M.tag_pos), np.cumsum(~M.tag_pos))
-    lw = -np.log(rank_in_pool.astype(float))
-    keyg = np.where(pool_mask, lw[None, :] + rng.gumbel(size=(nV, nt)), -np.inf)
-    kcnt = np.where(rt == 2, rng.choice(6, nV, p=cd.TAG_CNT_P_BAD), rng.choice(6, nV, p=cd.TAG_CNT_P))
-    kcnt = np.minimum(kcnt, pool_mask.sum(1))
-    top = np.argsort(-keyg, 1)
-    take = np.arange(nt)[None, :] < kcnt[:, None]
-    tag_rows = top[take]; rev_rows = np.repeat(np.arange(nV), kcnt)
-    del keyg, top, take, pool_mask
-    ntr = len(tag_rows)
-    cd.write("review_tag_relation", pd.DataFrame(dict(review_tag_relation_id=np.arange(1, ntr + 1), review_id=rev_rows + 1,
-                                                      review_tag_id=tag_rows + 1, created_at=dtm(rp[rev_rows]),
-                                                      updated_at=dtm(rp[rev_rows]), deleted_at=None)))
-    df = pd.DataFrame(dict(m=aid[to_idx][rev_rows], t=tag_rows + 1, ts=rp[rev_rows]))
-    g = df.groupby(["m", "t"]).agg(count=("ts", "size"), c=("ts", "min"), u=("ts", "max")).reset_index()
-    cd.write("review_tag_count", pd.DataFrame(dict(review_tag_count_id=np.arange(1, len(g) + 1), member_id=g["m"], review_tag_id=g["t"],
-                                                   created_at=dtm(g["c"].values), updated_at=dtm(g["u"].values), count=g["count"])))
-    post_h = np.full(nH, -1, np.int64); post_h[hi] = rp
-    early = (post_h >= 0) & (post_h <= h_comp + DAY)
-    li = np.flatnonzero(~early & (h_comp + DAY <= NOW)); nL = len(li)
-    sent = h_comp[li] + DAY
-    cd.write("review_reminder_log", pd.DataFrame(dict(review_reminder_log_id=np.arange(1, nL + 1), workout_history_id=li + 1,
-                                                      created_at=dtm(sent), updated_at=dtm(sent), type="REVIEW_24H", sent_at=dtm(sent))))
-    delta = np.zeros(NA); np.add.at(delta, to_idx, np.array([.2, 0., -.3])[rt])
-    M.score_active = 36 + delta
-
-    # ---- 제외 데이터 규모 (notification 은 chat_message_data 의 생성 규칙대로 행 수만 계산) ----
-    n_text = int(tcnt.sum())
-    n_noti = n + 2 * int((pr["st"] == 3).sum()) + int((pr["st"] == 1).sum()) + nW + 2 * nN + nV + nL
-
-    # ---- 부하 등급용 회원별 채팅 수 (TEXT 는 방별 건수를 발신 성향 pa 로 이항 분할) ----
-    pa = np.clip(rng.normal(.6, .15, R), .1, .9)
-    ta = rng.binomial(tcnt, pa)
-    n_room = W["room"][ev_wr]
-    chat_cnt = (np.bincount(ro.a, weights=ta, minlength=NA) + np.bincount(ro.b, weights=tcnt - ta, minlength=NA)
-                + np.bincount(W["frm"], minlength=NA)
-                + np.bincount(ro.a[n_room], minlength=NA) + np.bincount(ro.b[n_room], minlength=NA))
-
-    # ---- 검증 지표 (W 해제 전에 계산) ----
-    age_pr = NOW - pr["req"]
-    rc_ = np.sort(np.bincount(pr["r"], minlength=NA))[::-1]
-    lines = [
-        f"활성 회원 / chat_room  : {NA:,} / {R:,}  (회원당 평균 방 {2 * R / NA:.1f})",
-        f"가상 메시지(TEXT 포함)  : {n_text + nM:,} (목표 {cd.C.target_msgs:,}; TEXT {n_text / max(n_text + nM, 1):.1%} / WR {nW / max(n_text + nM, 1):.1%} / NOTICE {nN / max(n_text + nM, 1):.1%}; 명세 89/5/6)",
-        "partner 상태           : " + ", ".join(f"{PR_ST[i]} {np.mean(pr['st'] == i):.1%}" for i in range(5)) + "  (명세 ACCEPT 35 / PENDING 15 / EXPIRE 30)",
-        f"partner 최근7일/30일    : {np.mean(age_pr < 7 * DAY):.1%} / {np.mean(age_pr < 30 * DAY):.1%}  (명세 33% / 70%)",
-        "workout_request 상태   : " + ", ".join(f"{WR_ST[i]} {np.mean(st == i):.1%}" for i in (4, 5, 2, 1, 3, 0)) + "  (명세 33/22/17/13/11/4)",
-        f"workout_request 24h내   : {np.mean(NOW - W['req'] < DAY):.1%}  (목표 15.4%)",
-        f"파트너 수신 편중        : 상위1% {rc_[:max(1, NA // 100)].sum() / max(rc_.sum(), 1):.1%} / 상위10% {rc_[:max(1, NA // 10)].sum() / max(rc_.sum(), 1):.1%} / 최대 {rc_[0]:,}건  (명세 30~35% / 약 60%)",
-        f"안 읽음 (방,회원) 쌍    : {unread_pairs:,} / {2 * R:,} = {unread_pairs / max(2 * R, 1):.1%}  (명세 15%, WR 메시지 기준)",
-        f"workout_history/review : {nH:,} / {nV:,} ({nV / max(nH, 1):.1%}, 명세 약 30%)",
-        "",
-        "=== 생성 제외 데이터 (이번 실행 기준 예상 규모) ===",
-        f"chat_message TEXT        : {n_text:>13,} 행 / 약 {gb(n_text, 'chat_message'):.1f}GB",
-        f"message_read_status TEXT : {n_text:>13,} 행 / 약 {gb(n_text, 'message_read_status'):.1f}GB",
-        f"notification (전체)      : {n_noti:>13,} 행 / 약 {gb(n_noti, 'notification'):.1f}GB",
-    ]
-
-    # ---- DAU 활동 이벤트 (TEXT 발송 제외) ----
-    ok = pr["resp"] >= 0
-    ev_m = np.concatenate([W["frm"], pr["s"], pr["r"][ok], frm_idx])
-    ev_tt = np.concatenate([W["req"], pr["req"], pr["resp"][ok], rp])
-
-    return dict(P=P, ev_m=ev_m, ev_t=ev_tt, hist_m1=np.minimum(h_a, h_b), hist_m2=np.maximum(h_a, h_b), hist_comp=h_comp,
-                R=R, chat_cnt=chat_cnt, report=lines)
+def report(M: dict, P: dict) -> None:
+    st = pd.Series(P["status"]).map({0: "PENDING", 1: "REJECT", 2: "CANCEL", 3: "ACCEPT", 4: "EXPIRE"})
+    act = P["act"]
+    recv = np.sort(np.bincount(P["rcv"], minlength=M["n"])[act])[::-1]
+    sent = np.sort(np.bincount(P["snd"], minlength=M["n"])[act])[::-1]
+    n = len(act)
+    print("\n=== 검증 지표 (참고, 판정은 load-test/tests) ===")
+    print("  파트너 요청 상태: " + " / ".join(f"{k} {v:.1%}" for k, v in st.value_counts(normalize=True).items()))
+    print(f"  발송 상위 10% {sent[:n // 10].sum() / sent.sum():.1%} (목표 약 40%)")
+    print(f"  수신 상위 1% {recv[:max(1, n // 100)].sum() / recv.sum():.1%} (목표 30~35%) / 상위 10% {recv[:n // 10].sum() / recv.sum():.1%} (목표 약 60%) / 최대 {recv[0]:,}건")
+    rooms = int((P["status"] == 3).sum())
+    print(f"  채팅방 {rooms:,} / 활성 회원당 평균 방 {2 * rooms / n:.2f}")
 
 
 # =====================================================================
 # main
 # =====================================================================
 def main():
-    ap = argparse.ArgumentParser(description="FitBuddy 부하테스트 CSV 생성기 (회원 수 기준)")
-    ap.add_argument("--members", type=int, default=DEFAULT_ACTIVE, help="가입 완료 활성 회원 수 (member 전체 = ×1.6)")
-    ap.add_argument("--out", default=cd.C.out_dir)
-    ap.add_argument("--seed", type=int, default=cd.C.seed)
-    ap.add_argument("--now", default=cd.C.now)
+    global NOW, START, rng, OUT
+    ap = argparse.ArgumentParser(description="FitBuddy 부하테스트 CSV 생성기 (주변 회원 조회 API 전용)")
+    ap.add_argument("--members", type=int, default=DEFAULT_ACTIVE, help="가입 완료 활성 회원 수 (member 전체 = ÷0.625)")
+    ap.add_argument("--out", default=DEFAULT_OUT)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--now", default="2026-11-16 12:00:00", help="기준 시각 NOW (테스트의 SCENARIO_NOW와 같아야 함)")
     a = ap.parse_args()
-    C = cd.C
-    C.active_members = C.active = a.members
-    C.target_msgs = int(round(a.members * cd.MSG_PER_ACTIVE_MEMBER))   # 가상 메시지 규모 (TEXT 행은 만들지 않음)
-    C.out_dir, C.seed, C.now = a.out, a.seed, a.now
-    cd.rng = np.random.default_rng(C.seed)
-    os.makedirs(C.out_dir, exist_ok=True)
-
-    log_f = open(os.path.join(C.out_dir, "generation_log.txt"), "w", encoding="utf-8")
-    sys.stdout = cd.Tee(sys.__stdout__, log_f)
-
-    cd.init_time()
+    OUT = a.out
+    NOW = int(pd.Timestamp(a.now).value // 10**9)
+    START = NOW - D_DAYS * DAY
+    rng = np.random.default_rng(a.seed)
+    os.makedirs(OUT, exist_ok=True)
+    log_f = open(os.path.join(OUT, "generation_log.txt"), "w", encoding="utf-8")
+    sys.stdout = Tee(sys.__stdout__, log_f)
     t0 = time.time()
-    print(f"▶ 활성 회원={C.active:,} / 가상 chat_message={C.target_msgs:,} / 출력={os.path.abspath(C.out_dir)}")
-    for t in EXCLUDED_TABLES:                       # 이전 실행의 제외 테이블 CSV 가 남아 있으면 load.py 가 함께 적재하므로 삭제
-        p = os.path.join(C.out_dir, f"{t}.csv")
-        if os.path.exists(p):
-            os.remove(p)
-            print(f"  [삭제] 이전 {t}.csv (생성 제외 테이블)")
-    cd.build_members()
-    print("▶ 채팅 도메인 크기 역산 (가상 메시지 → partner_request → chat_room)")
-    P = calibrate()
-    print("▶ CSV 작성")
-    cd.emit_masters()
-    cd.emit_member_group()
-    X = emit_chat(P)
-    P.W = None; P.pr = {"s": P.pr["s"]}             # 이후 단계는 발신자 배열·방 정보만 사용
-    cd.emit_rest(X)
-    cd.assign_load_tier(X)
-    cd.emit_member()
-    cd.write_load_sql()
-    print("\n=== 검증 지표 ===")
-    print("\n".join(X["report"]))
-    print(f"\n완료: 테이블 {len(cd.TABLES)}개, 총 {sum(t[2] for t in cd.TABLES):,} 행, {time.time() - t0:.1f}초")
+    print(f"▶ 활성 회원={a.members:,} / NOW={a.now} / seed={a.seed} / 출력={os.path.abspath(OUT)}")
+    remove_stale_csv()
+    print("▶ member 군")
+    M = build_members(a.members)
+    A = build_addresses(M)
+    emit_member_group(M, A)
+    print(f"▶ 파트너 요청 ({time.time() - t0:.0f}초)")
+    P = build_requests(M, A)
+    emit_requests(P)
+    print(f"▶ member ({time.time() - t0:.0f}초)")
+    emit_member(M, P)
+    write_load_sql()
+    report(M, P)
+    print(f"\n완료: 테이블 {len(WRITTEN)}개, 총 {sum(w[2] for w in WRITTEN):,} 행, {time.time() - t0:.1f}초")
     sys.stdout = sys.__stdout__
     log_f.close()
 
+
+OUT = DEFAULT_OUT
 
 if __name__ == "__main__":
     main()
