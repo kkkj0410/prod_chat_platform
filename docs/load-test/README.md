@@ -101,6 +101,10 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대함.
 - **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 검증 테스트는 전체 행 전제를 유지하므로 생략한 테이블을 읽는 테스트는 `CSV 없음`으로 실패하는 것이 정상. 7개 테이블만으로 판정 가능한 테스트 중 알려진 실패는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
+- **생략 테이블에서 오는 값 (사용자 결정 2026-12-23):** 원본이 없는 상태로 계산함. `member.score` 36, `chat_room.last_message_at` NULL, `member.member_withdraw_reason_id` NULL
+- **파트너 상한 50명의 의도 (사용자 확인 2026-12-20):** 서버 비즈니스 규칙이 아님(서버에는 상한 없음). 인기도 편중 때문에 한 회원에게 채팅방이 비현실적으로 몰리는 것을 막는 현실성 장치. 상한을 바꾸거나 없애자고 제안할 때 이 의도를 기준으로 판단
+- **사람 소유 문장:** `scenario.md` [규모 예외] 절의 "모든 테이블의 행을 본문대로 생성" 문장은 현재 생성 범위와 다르지만 사람이 고칠 부분이라 AI가 수정하지 않음
+- **결과 확인:** `uv run python script/scenario_test_report.py` (load-test에서). 감안하기로 정한 실패를 새로 정하면 이 절과 스크립트의 `KNOWN` 목록을 함께 갱신
 - **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
 ### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)
