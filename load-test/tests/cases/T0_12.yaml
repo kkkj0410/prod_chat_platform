@@ -1,0 +1,65 @@
+# T0-12 가입·파트너 요청·운동 요청 시각의 시간대 비율이 맞는가
+# value는 세 컬럼에 똑같이 들어갑니다. 2026-11-06은 금요일, 11-07은 토요일, 11-08은 일요일, 11-09는 월요일입니다.
+# count는 그 시각의 건수입니다. 허용 오차는 ±2%p입니다.
+
+now: 2026-11-16 12:00:00
+column: [member.signup_at, workout_partner_request.requested_at, workout_request.requested_at]
+
+rules:
+  - rule: 평일 18~24시 40% / 평일 9~18시 20% / 주말 12~24시 25% / 기타 15%
+    source: scenario.md §0 시간대
+    valid:
+      - note: 목표 비율 그대로 (시간대가 시작하는 시각 사용)
+        rows:
+          - {count: 40, value: 2026-11-09 18:00:00}   # 평일 18시
+          - {count: 20, value: 2026-11-09 09:00:00}   # 평일 9시
+          - {count: 25, value: 2026-11-07 12:00:00}   # 토요일 12시
+          - {count: 15, value: 2026-11-09 00:00:00}   # 평일 0시 (기타)
+      - note: 목표 비율 그대로 (시간대가 끝나는 시각 사용)
+        rows:
+          - {count: 40, value: 2026-11-06 23:59:59}   # 금요일 밤
+          - {count: 20, value: 2026-11-06 17:59:59}   # 평일 18시 직전
+          - {count: 25, value: 2026-11-08 23:59:59}   # 일요일 밤
+          - {count: 8, value: 2026-11-09 08:59:59}    # 평일 9시 직전 (기타)
+          - {count: 7, value: 2026-11-07 11:59:59}    # 토요일 12시 직전 (기타)
+      - note: 허용 오차 끝 (42 / 18 / 27 / 13)
+        rows:
+          - {count: 42, value: 2026-11-09 20:00:00}
+          - {count: 18, value: 2026-11-09 12:00:00}
+          - {count: 27, value: 2026-11-07 15:00:00}
+          - {count: 13, value: 2026-11-09 03:00:00}
+      - note: 허용 오차 끝 (38 / 22 / 23 / 17)
+        rows:
+          - {count: 38, value: 2026-11-09 20:00:00}
+          - {count: 22, value: 2026-11-09 12:00:00}
+          - {count: 23, value: 2026-11-07 15:00:00}
+          - {count: 17, value: 2026-11-09 03:00:00}
+    invalid:
+      - note: 허용 오차를 1%p 넘음 (43 / 17 / 25 / 15)
+        rows:
+          - {count: 43, value: 2026-11-09 20:00:00}
+          - {count: 17, value: 2026-11-09 12:00:00}
+          - {count: 25, value: 2026-11-07 15:00:00}
+          - {count: 15, value: 2026-11-09 03:00:00}
+
+  - rule: 세 컬럼을 따로 판정한다 (하나만 어긋나도 잘못됨)
+    source: scenario-tests.md T0-12 "member.signup_at, 파트너 요청 requested_at, 운동 요청 requested_at"
+    invalid:
+      - note: 가입 시각만 평일 저녁 40건이 새벽으로 바뀜
+        rows:
+          - {count: 40, value: 2026-11-09 20:00:00, member.signup_at: 2026-11-09 03:00:00}
+          - {count: 20, value: 2026-11-09 12:00:00}
+          - {count: 25, value: 2026-11-07 15:00:00}
+          - {count: 15, value: 2026-11-09 03:00:00}
+      - note: 파트너 요청 시각만 평일 저녁 40건이 새벽으로 바뀜
+        rows:
+          - {count: 40, value: 2026-11-09 20:00:00, workout_partner_request.requested_at: 2026-11-09 03:00:00}
+          - {count: 20, value: 2026-11-09 12:00:00}
+          - {count: 25, value: 2026-11-07 15:00:00}
+          - {count: 15, value: 2026-11-09 03:00:00}
+      - note: 운동 요청 시각만 평일 저녁 40건이 새벽으로 바뀜
+        rows:
+          - {count: 40, value: 2026-11-09 20:00:00, workout_request.requested_at: 2026-11-09 03:00:00}
+          - {count: 20, value: 2026-11-09 12:00:00}
+          - {count: 25, value: 2026-11-07 15:00:00}
+          - {count: 15, value: 2026-11-09 03:00:00}
