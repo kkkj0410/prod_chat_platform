@@ -1,7 +1,4 @@
--- 시나리오: responded_at은 requested 후 1시간 이내 30% / 1~24시간 40% / 1~7일 30%. EXPIRE는 NULL
--- 조회만 한다. DB 도구(DataGrip 등)에 그대로 붙여 넣어도 실행된다.
-
--- ## 1. 응답까지 걸린 시간 (응답이 있는 요청만)
+-- ## 응답까지 걸린 시간 (응답이 있는 요청만)
 WITH answered AS (
     SELECT TIMESTAMPDIFF(SECOND, requested_at, responded_at) AS delay_sec
     FROM workout_partner_request
@@ -36,7 +33,7 @@ FROM expected e
 LEFT JOIN counted c ON c.no = e.no
 ORDER BY e.no;
 
--- ## 2. 상태별로 응답 시각이 있는지 (EXPIRE는 "응답 있음"이 0이어야 함)
+-- ## 상태별로 응답 시각이 있는지 (EXPIRE는 "응답 있음"이 0이어야 함)
 SELECT status                            AS `status`,
        COUNT(*)                          AS `전체`,
        COUNT(responded_at)               AS `응답 있음`,
@@ -45,7 +42,7 @@ FROM workout_partner_request
 GROUP BY status
 ORDER BY status;
 
--- ## 3. 실제 행: 응답이 가장 늦은 5건
+-- ## 실제 행: 응답이 가장 늦은 5건
 SELECT workout_partner_request_id, status, requested_at, responded_at,
        ROUND(TIMESTAMPDIFF(SECOND, requested_at, responded_at) / 3600.0, 2) AS `걸린 시간(h)`
 FROM workout_partner_request
@@ -53,7 +50,7 @@ WHERE responded_at IS NOT NULL
 ORDER BY TIMESTAMPDIFF(SECOND, requested_at, responded_at) DESC, workout_partner_request_id
 LIMIT 5;
 
--- ## 4. 실제 행: 먼저 만들어진 10건
+-- ## 실제 행: 먼저 만들어진 10건
 SELECT workout_partner_request_id, status, requested_at, responded_at,
        ROUND(TIMESTAMPDIFF(SECOND, requested_at, responded_at) / 3600.0, 2) AS `걸린 시간(h)`
 FROM workout_partner_request
