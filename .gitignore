@@ -60,4 +60,3 @@ out/
 /load-test/.ssh
 /load-test/out
 /load-test/**/__pycache__
-/load-test/.pytest_cache

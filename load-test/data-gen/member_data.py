@@ -12,7 +12,7 @@ FitBuddy 부하테스트용 합성 데이터 CSV 생성기: 주변 회원 조회
    출력 폴더에 이전 실행의 해당 CSV가 남아 있으면 삭제합니다 (load.py가 폴더 안 CSV를 모두 적재하므로).
 
 ■ 근거: docs/load-test/scenario.md, docs/load-test/schema.sql (생성기 동작은 시나리오 근거가 아님)
-   검증: load-test/tests (생략한 테이블의 테스트는 CSV 없음으로 실패하는 것이 정상, 사용자 결정 2026-12-23)
+   검증: load-test/script/local_verify.py (생략한 테이블이 필요한 항목은 조회하지 못하는 것이 정상, 사용자 결정 2026-12-23)
    archive/chat_message_data.py 는 import하지 않습니다 (분포 상수 중 시나리오에 없는 값만 참고해 옮김).
 
 ■ 생략한 테이블에서 계산되는 값 (원본이 없는 상태로 계산, 사용자 결정 2026-12-23)
@@ -591,7 +591,7 @@ def report(M: dict, P: dict) -> None:
     recv = np.sort(np.bincount(P["rcv"], minlength=M["n"])[act])[::-1]
     sent = np.sort(np.bincount(P["snd"], minlength=M["n"])[act])[::-1]
     n = len(act)
-    print("\n=== 검증 지표 (참고, 판정은 load-test/tests) ===")
+    print("\n=== 검증 지표 (참고, 확인은 script/local_verify.py) ===")
     print("  파트너 요청 상태: " + " / ".join(f"{k} {v:.1%}" for k, v in st.value_counts(normalize=True).items()))
     print(f"  발송 상위 10% {sent[:n // 10].sum() / sent.sum():.1%} (목표 약 40%)")
     print(f"  수신 상위 1% {recv[:max(1, n // 100)].sum() / recv.sum():.1%} (목표 30~35%) / 상위 10% {recv[:n // 10].sum() / recv.sum():.1%} (목표 약 60%) / 최대 {recv[0]:,}건")
@@ -608,7 +608,7 @@ def main():
     ap.add_argument("--members", type=int, default=DEFAULT_ACTIVE, help="가입 완료 활성 회원 수 (member 전체 = ÷0.625)")
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--now", default="2026-11-16 12:00:00", help="기준 시각 NOW (테스트의 SCENARIO_NOW와 같아야 함)")
+    ap.add_argument("--now", default="2026-11-16 12:00:00", help="기준 시각 NOW (snapshot/*.sql에 적힌 기준 시각과 같아야 함)")
     a = ap.parse_args()
     OUT = a.out
     NOW = int(pd.Timestamp(a.now).value // 10**9)

@@ -7,13 +7,4 @@ dependencies = [
     "numpy",
     "pandas",
     "requests",
-    "pyarrow>=27.0.0",
 ]
-
-[dependency-groups]
-dev = [
-    "pytest>=9.2.0",
-]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]

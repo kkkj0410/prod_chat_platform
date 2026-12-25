@@ -28,7 +28,7 @@ OUT_DIR = LOAD_TEST_DIR / "out" / "snapshot"
 
 # SQL로 볼 필요가 없는 항목. 그 외에 SQL 파일이 없는 항목은 필요한 테이블의 CSV를 만들지 않아 조회할 데이터가 없다
 NOT_SQL = {
-    "T8-01": "CSV 머리글과 DDL의 비교라 DB 조회로 볼 수 없음 (pytest가 확인)",
+    "T8-01": "CSV 머리글과 DDL의 비교라 DB 조회로 볼 수 없음",
     "T8-02": "DB가 NOT NULL 컬럼에 NULL을 저장하지 않음. 어긋난 CSV 값은 적재 경고로 드러남",
 }
 NO_DATA = "필요한 테이블의 CSV를 만들지 않아 조회할 데이터가 없음"

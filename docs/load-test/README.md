@@ -24,16 +24,14 @@
 | **시나리오 검증 절차 (작업 방식)** | `docs/load-test/scenario-verification.md` | 시나리오 원본 고정 → 테스트 목록 작성 → 태그 연결 → 추적 매트릭스로 빈틈 확인 → 사용자에게 이유별 보고 → 결정 반영 순서. 테스트 목록이나 시나리오 태그를 다루기 전에 먼저 읽을 것 |
 | **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`load-test/out/trace-matrix/` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 `trace-matrix-YYYYMMDD_HHMMSS.md`로 출력 (자동 생성, git 제외). 실행: `python load-test/script/trace_matrix.py` |
 | **추적 매트릭스 AI 분석** | `docs/load-test/trace-matrix-analysis/` | 매트릭스와 같은 타임스탬프의 `analysis-*.md`. 불일치·빈틈마다 이유와 타당성, 사람 결정 기록 (git 포함). 구성은 디렉토리 `README.md` |
-| **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 결과 CSV가 시나리오를 지키는지 확인할 테스트 항목(ID·근거·판정). 사람이 확정한 뒤 테스트 코드 작성 |
-| **시나리오 검증 테스트 코드** | `load-test/tests/support.py`<br>`load-test/tests/test_s*.py` | `scenario-tests.md` 항목을 pytest로 구현 (함수명에 ID, 예: `test_T0_01_...`). `test_s0_time.py`는 사람이 코드를 직접 읽고 확인하도록 given/when/then 순서로 작성(given에 `table("테이블", "컬럼", ...)`로 쓰는 컬럼을 드러냄. T0-03·T0-12는 한 ID를 여러 테스트로 나눔). 공통 헬퍼(CSV 읽기: `load()`는 테이블마다 CSV를 한 번만 읽어 `<데이터 폴더>/.cache/<테이블>.parquet`로 저장하고 이후 필요한 컬럼만 꺼냄, CSV 크기·수정 시각이 바뀌면 자동으로 다시 만듦. `iter_chunks()`는 청크 단위 / 회원 상태, DDL 파싱, 비율 허용 오차, 산출 리포트)는 `support.py`. §0~§8 전체 구현(`test_s0_time.py` ~ `test_s8_ddl.py`). 메시지 단위 검사(§3·§4)는 chat_message 색인을 메모리에 올려 전체 규모에서 약 4GB 필요. 실행: `load-test`에서 `uv run pytest` (환경변수 `SCENARIO_DATA_DIR`, `SCENARIO_NOW`, `SCENARIO_CHUNK`). `conftest.py`가 테스트 코드에 적힌 테이블 중 CSV가 없는 것을 찾아 데이터를 읽기 전에 "CSV 없음"으로 바로 실패시킴. **빠른 확인:** 생성기를 `--members 312500 --out <폴더>`로 1/10 규모로 만들어 `--data-dir`(또는 `SCENARIO_DATA_DIR`)로 검사하면 1분 안쪽, 비율은 규모와 무관해 결과가 거의 같음. 최종 확인만 전체 규모로 |
-| **테스트 코드를 시나리오와 나란히 읽기** | `load-test/script/test_code_view.py`<br>`load-test/out/test-code-view/` | 테스트 ID마다 시나리오 원문, 테스트 목록, 테스트 코드를 그대로 복사해 한 문서로 붙임 (요약·판단 없음, 덮어씀, git 제외). 실행: `python load-test/script/test_code_view.py T0` |
+| **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 적재된 데이터가 시나리오를 지키는지 확인할 항목(ID·근거·판정). 사람이 확정한 뒤 조회 SQL(`load-test/snapshot/<ID>.sql`) 작성 |
 | **NHN DB의 실제 분포 확인** | `load-test/script/db_snapshot.py`<br>`load-test/snapshot/<ID>.sql` | 3308 터널로 접속해 아래 로컬 확인과 같은 SQL을 읽기 전용으로 실행하고 `out/snapshot/<ID 또는 절>.md`로 출력. 부하 테스트 중에는 실행하지 않음. 실행: load-test에서 `uv run python script/db_snapshot.py T0-06` |
 | **로컬 DB에서 시나리오와 실제 데이터 비교** | `load-test/script/local_verify.py`<br>`load-test/snapshot/<ID>.sql`<br>`load-test/out/snapshot/` | 코드 대신 결과를 사람이 보고 판단하기 위한 조회 (판정 없음). 쿼리가 쓰는 테이블을 로컬 `perf`(3307)에 보조 인덱스·FK 없이 적재하고(CSV가 그대로면 생략, `--reload`로 강제), `scenario.md`의 ID 태그로 찾은 조건 원문과 결과표를 `<ID 또는 절>.local.md`로 출력 (git 제외). SQL은 129개 중 48개. 나머지는 CSV를 만들지 않는 테이블이 필요해 문서 끝에 "조회하지 못한 항목"으로 표시. 실행 중에만 로컬 서버의 버퍼 풀을 2GB로 올림. `--restore`는 테이블을 원래 구조로 되돌림(데이터는 지워짐, 구조는 `out/local-ddl/`에 저장). 실행: load-test에서 `uv run python script/local_verify.py [T1 또는 T0-06]` |
+| **로컬 DB 조회 결과를 시각별로 보관 (T0)** | `load-test/script/snap.py`<br>`load-test/out/snapshot/test_s0_time_YYYYMMDD_HHMMSS.md` | 이미 적재된 로컬 `perf`를 `snapshot/T0-*.sql`로 조회해 시나리오 원문·테스트 목록과 ID별로 나란히 저장 (실행마다 새 파일, git 제외, 판정 없음). 적재·삭제를 하지 않으며 적재본이 CSV와 다르면 중단. 약 9분 걸리며 대부분 T0-03. 실행: load-test에서 `uv run python script/snap.py` |
 | **모의 데이터 분포 수정** | `load-test/data-gen/member_data.py` 상단 상수 | 시나리오 값(§ 표시)과 시나리오에 없어 정한 생성 파라미터(`SEND_SIGMA`, `POP_CLAMP_Q` 등, 테스트 결과로 조정)를 나눠 둠 |
 | **[보관] 메시지 기준 생성기** | `load-test/data-gen/archive/chat_message_data.py` | 전체 테이블을 만들던 이전 생성기 (수정 금지, 현재 파이프라인에서 쓰지 않음) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
-| **시나리오 검증 결과 요약** | `load-test/script/scenario_test_report.py` | `load-test/tests` 전체를 실행하고 실패를 확인 필요 / 알려진 실패(`KNOWN` 목록) / 생략 테이블(CSV 없음)로 나눠 터미널에 요약. `--data-dir`, `-k`, `--measure`(측정값 리포트). 확인 필요가 0이면 종료 코드 0. load-test에서 `uv run python script/scenario_test_report.py` |
 | **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
 | **채팅 조회용 계정/방 목록 생성 (보관)** | `load-test/data-gen/archive/chat_message_login.py` | [보관] JWT + 회원별 최근 방(recent_rooms)/나머지 방(other_rooms) 추출. archive k6 채팅 조회 스크립트용 |
@@ -103,12 +101,12 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대함.
-- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 검증 테스트는 전체 행 전제를 유지하므로 생략한 테이블을 읽는 테스트는 `CSV 없음`으로 실패하는 것이 정상. 7개 테이블만으로 판정 가능한 테스트 중 알려진 실패는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
+- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 테스트 목록은 전체 행 전제를 유지하므로 생략한 테이블이 필요한 항목은 "조회하지 못한 항목"으로 남는 것이 정상. 7개 테이블만으로 확인할 수 있는 항목 중 알려진 불일치는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
 - **생략 테이블에서 오는 값 (사용자 결정 2026-12-23):** 원본이 없는 상태로 계산함. `member.score` 36, `chat_room.last_message_at` NULL, `member.member_withdraw_reason_id` NULL
 - **파트너 상한 50명의 의도 (사용자 확인 2026-12-20):** 서버 비즈니스 규칙이 아님(서버에는 상한 없음). 인기도 편중 때문에 한 회원에게 채팅방이 비현실적으로 몰리는 것을 막는 현실성 장치. 상한을 바꾸거나 없애자고 제안할 때 이 의도를 기준으로 판단
 - **사람 소유 문장:** `scenario.md` [규모 예외] 절의 "모든 테이블의 행을 본문대로 생성" 문장은 현재 생성 범위와 다르지만 사람이 고칠 부분이라 AI가 수정하지 않음
-- **결과 확인:** `uv run python script/scenario_test_report.py` (load-test에서). 감안하기로 정한 실패를 새로 정하면 이 절과 스크립트의 `KNOWN` 목록을 함께 갱신
-- **검증:** 시나리오 일치 여부는 결과 CSV 테스트로 확인 (`docs/load-test/scenario-tests.md`). 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
+- **결과 확인 (사용자 결정 2026-12-25):** CSV를 읽는 pytest는 모두 없애고 로컬 `perf`를 SQL로 조회해 확인함. `uv run python script/local_verify.py` (load-test에서). 감안하기로 정한 불일치를 새로 정하면 이 절에 기록
+- **검증:** 시나리오 일치 여부는 테스트 목록(`docs/load-test/scenario-tests.md`)의 ID별 SQL 조회 결과를 사람이 보고 판단. 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
 ### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)
 
