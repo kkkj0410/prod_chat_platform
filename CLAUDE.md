@@ -120,6 +120,7 @@
   - `docs/api/`: 부하 테스트 대상 API 상세 안내 (전체 API 목록 아님, `docs/api/README.md`)
   - `docs/diff/`: 개발자를 위한 일자별 변경 내역 및 작업 일지 가이드 (`docs/diff/README.md`)
   - `docs/diff/worklog/`: 일자별 데일리 작업 일지 보관 디렉터리 (`docs/diff/worklog/README.md`)
+  - `docs/stash/`: 보류한 작업의 원인·측정값·보류 이유 기록 (`docs/stash/<YYYYMMDD_HHMM>/README.md`)
 - **개발자를 위한 일자별 작업 내역 기록 (`docs/diff/worklog/YYYY-MM-DD.md`)**:
   - **목적 및 독자**: 동료 개발자(사람)가 오늘 어떤 작업을 왜 했는지 빠르게 훑어보기 위한 간결한 데일리 작업 일지입니다.
   - **작성 원칙**:

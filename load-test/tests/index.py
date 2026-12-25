@@ -19,12 +19,14 @@ PREFIX = "TEST_"
 
 # 테이블: {인덱스 이름: 컬럼}
 INDEXES = {
-    # T0-03 가입 ≤ 파트너 요청: 요청 3,112만 건마다 회원을 찾는 대신, 회원 순서대로 요청을 이어 읽는다
     "workout_partner_request": {
-        "TEST_partner_request_from_requested": "from_member_id, requested_at",
+        # T0-03 가입 ≤ 요청(보낸 쪽), T2-01 많이 보낸 회원, T2-03·17 표본 회원의 요청,
+        # T2-06·07 같은 쌍의 요청 수, T6-04 알림과 같은 결과의 요청
+        "TEST_partner_request_pair": "from_member_id, to_member_id, status, requested_at",
+        # T0-03 가입 ≤ 요청(받은 쪽), T2-02 많이 받은 회원, T6-07·T7-22 받은 요청 수
         "TEST_partner_request_to_requested": "to_member_id, requested_at",
     },
-    # T0-03, T0-08 수락 ↔ 채팅방: 방마다 참여자 두 명을 임시 테이블 없이 찾는다
+    # T0-03, T0-08 수락 ↔ 채팅방, T2-15 방 참여자: 방마다 참여자 두 명을 임시 테이블 없이 찾는다
     "chat_participant": {
         "TEST_chat_participant_room_member": "chat_room_id, member_id",
     },

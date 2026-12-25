@@ -8,41 +8,8 @@
 실행 (load-test 폴더에서). 인덱스 생성·삭제까지 하려면 script/run_tests.py
   uv run python tests/test_s0_time.py
 """
-import sys
-from pathlib import Path
-
-import db
 import report
-
-NOW = "TIMESTAMP '2026-11-16 12:00:00'"      # 생성기 --now 기본값
-START = "TIMESTAMP '2026-08-18 12:00:00'"    # NOW − 90일
-
-
-# ═════════════════════════════ 결과표 모양이 같은 SQL의 틀 ═════════════════════════════
-
-def ratio(source, buckets, first_column="구간"):
-    """전체 중 조건별 비율. buckets: [(이름, 시나리오, 조건)]. 테이블을 한 번만 읽고 임시 테이블을 쓰지 않는다"""
-    counts = ",\n".join(f"           COUNT(CASE WHEN {condition} THEN 1 END) AS c{i}"
-                        for i, (_, _, condition) in enumerate(buckets, 1))
-    rows = "\nUNION ALL ".join(
-        f"SELECT '{label}' AS `{first_column}`, '{target}' AS `시나리오`, "
-        f"ROUND(100.0 * c{i} / total, 2) AS `실제 %`, c{i} AS `건수` FROM counted"
-        for i, (label, target, _) in enumerate(buckets, 1))
-    return f"WITH counted AS (\n    SELECT COUNT(*) AS total,\n{counts}\n    {source}\n)\n{rows}"
-
-
-def checks(source, items):
-    """확인 항목별 건수. items: [(이름, 시나리오, 집계식)]"""
-    counts = ",\n           ".join(f"{expression} AS c{i}" for i, (_, _, expression) in enumerate(items, 1))
-    rows = "\nUNION ALL ".join(
-        f"SELECT '{label}' AS `확인 항목`, '{target}' AS `시나리오`, c{i} AS `실제` FROM counted"
-        for i, (label, target, _) in enumerate(items, 1))
-    return f"WITH counted AS (\n    SELECT {counts}\n    {source}\n)\n{rows}"
-
-
-def violations(condition):
-    return f"COUNT(CASE WHEN {condition} THEN 1 END)"
-
+from sql import NOW, START, checks, delay, ratio, violations
 
 # ═════════════════════════════ T0-01 발생 시각은 운영 기간 안 ═════════════════════════════
 
@@ -228,17 +195,6 @@ PARTNER_REQUEST_AGE = age("FROM workout_partner_request", "requested_at", [
     ("최근 7일", "33%", 7), ("8~30일", "37%", 30), ("31~90일", "30%", 90)])
 
 
-def delay(source, start, end, buckets):
-    """start부터 end까지 걸린 시간의 분포. buckets: [(이름, 시나리오, 몇 시간까지)]"""
-    seconds = f"TIMESTAMPDIFF(SECOND, {start}, {end})"
-    conditions, low = [("부모보다 이름", "없어야 함", f"{end} < {start}")], None
-    for label, target, hours in buckets:
-        lower = f"{end} >= {start}" if low is None else f"{seconds} > {low} * 3600"
-        conditions.append((label, target, f"{lower} AND {seconds} <= {hours} * 3600"))
-        low = hours
-    return ratio(source, conditions + [(f"{low}시간 초과", "없어야 함", f"{seconds} > {low} * 3600")])
-
-
 RESPONSE_DELAY = delay("FROM workout_partner_request WHERE responded_at IS NOT NULL", "requested_at", "responded_at", [
     ("1시간 이내", "30%", 1), ("1~24시간", "40%", 24), ("1~7일", "30%", 168)])
 
@@ -314,7 +270,4 @@ QUERIES = {
 
 
 if __name__ == "__main__":
-    query_file, ok = db.run(Path(__file__).stem, QUERIES)
-    report.make(query_file)
-    if not ok:
-        sys.exit("실패한 쿼리가 있습니다. 결과 문서의 '조회 실패'를 확인하세요.")
+    report.run(__file__, QUERIES)

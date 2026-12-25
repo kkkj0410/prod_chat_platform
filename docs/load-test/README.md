@@ -26,7 +26,7 @@
 | **추적 매트릭스 AI 분석** | `docs/load-test/trace-matrix-analysis/` | 매트릭스와 같은 타임스탬프의 `analysis-*.md`. 불일치·빈틈마다 이유와 타당성, 사람 결정 기록 (git 포함). 구성은 디렉토리 `README.md` |
 | **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 적재된 데이터가 시나리오를 지키는지 확인할 항목(ID·근거·판정). 사람이 확정한 뒤 조회 SQL(`load-test/tests/test_s*.py`) 작성 |
 | **시나리오 테스트 전체 실행** | `load-test/script/run_tests.py` | `TEST_` 인덱스 생성 → `tests/test_s*.py` 전부 실행 → `TEST_` 인덱스 삭제 (실패·Ctrl+C에도 삭제). 대상은 `localhost:LOCAL_PORT`(`load-test/.env`)의 `perf`. 데이터는 적재하지 않음. 실행: load-test에서 `uv run python script/run_tests.py` |
-| **시나리오 테스트 SQL 확인/수정** | `load-test/tests/test_s0_time.py` | 절마다 파일 하나. SQL을 안에 두고 조회 결과를 `out/query/*.json`으로 저장한 뒤 `report.py`로 문서를 만듦. 모든 테이블이 적재된 것을 전제로 작성 (사용자 결정 2026-12-25). 현재 §0만 있고 §1~§8은 아직 없음 (이전 SQL 48개는 커밋 `7c72b93e`의 `load-test/snapshot/`에 있음) |
+| **시나리오 테스트 SQL 확인/수정** | `load-test/tests/test_s0_time.py` ~ `test_s8_ddl.py`<br>`load-test/tests/sql.py` | 절마다 파일 하나. SQL을 안에 두고 조회 결과를 `out/query/*.json`으로 저장한 뒤 `report.py`로 문서를 만듦. 모든 테이블이 적재된 것을 전제로 작성 (사용자 결정 2026-12-25). 여러 파일이 함께 쓰는 SQL 틀(비율표, 위반 건수, 상위 회원 비중, 순위 상관)은 `sql.py`. T8-01(CSV 머리글 비교)은 SQL로 확인할 수 없어 제외. 테이블 전체를 읽는 쿼리는 보조 인덱스를 고르지 않게 `NO_INDEX` 힌트를 둠 |
 | **테스트 결과 문서 형식 수정** | `load-test/tests/report.py`<br>`load-test/out/snapshot/` | 시나리오 원문 → 테스트 항목 → 결과표 → 사용한 쿼리(토글) 순서의 `<테스트 파일명>_YYYYMMDD_HHMMSS.md` 생성 (판정 없음, git 제외). 쿼리를 다시 돌리지 않고 문서만 만들려면 `uv run python tests/report.py out/query/<파일>.json` |
 | **테스트용 인덱스 추가/삭제** | `load-test/tests/index.py` | 이름은 `TEST_`로 시작. **SQL을 고쳐도 단독 실행이 30초를 넘는 쿼리에만** 추가 (사용자 결정 2026-12-25). `EXPLAIN ANALYZE`도 30초를 넘으면 중단하고 판단. 직접 실행: `uv run python tests/index.py create` 또는 `drop` |
 | **테스트 DB 접속·동시 실행 수 수정** | `load-test/tests/db.py` | 접속 정보, 세션 메모리 설정, 동시 실행 수(3) |

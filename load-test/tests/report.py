@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import db
+
 LOAD_TEST_DIR = Path(__file__).resolve().parent.parent
 OUT_DIR = LOAD_TEST_DIR / "out" / "snapshot"
 sys.path.insert(0, str(LOAD_TEST_DIR / "script"))
@@ -65,6 +67,14 @@ def make(query_file):
     out.write_text(render(json.loads(query_file.read_text(encoding="utf-8"))), encoding="utf-8")
     print(f"저장: {out}")
     return out
+
+
+def run(test_file, queries):
+    """테스트 파일 하나의 실행: 쿼리 실행 → 결과 저장 → 문서 생성"""
+    query_file, ok = db.run(Path(test_file).stem, queries)
+    make(query_file)
+    if not ok:
+        sys.exit("실패한 쿼리가 있습니다. 결과 문서의 '조회 실패'를 확인하세요.")
 
 
 if __name__ == "__main__":
