@@ -3,20 +3,24 @@
 """
 쿼리 결과(out/query/*.json)를 시나리오 원문, 테스트 항목과 함께 놓은 문서를 만든다. DB에 접속하지 않는다.
 
-- 출력: load-test/out/snapshot/<테스트 파일명>_<년월일_시분초>.md. 결과표마다 바로 아래에 사용한 쿼리를 토글로 넣는다
+- 출력: load-test/out/snapshot/<년월일_시분초>/<테스트 파일명>.md. 결과표마다 바로 아래에 사용한 쿼리를 토글로 넣는다
+- 디렉터리는 실행할 때마다 새로 만든다. script/run_tests.py로 실행하면 모든 테스트의 문서가 한 디렉터리에 모인다
 - 맞음/틀림을 판정하지 않는다. 판단은 결과표를 보는 사람이 한다
 
 보통은 각 테스트가 불러 쓴다. 문서만 다시 만들 때 (load-test 폴더에서)
   uv run python tests/report.py out/query/test_s0_time_20261225_101500.json
 """
 import json
+import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import db
 
 LOAD_TEST_DIR = Path(__file__).resolve().parent.parent
 OUT_DIR = LOAD_TEST_DIR / "out" / "snapshot"
+RUN_ENV = "SNAPSHOT_RUN"          # run_tests.py가 정해 주는 디렉터리 이름. 없으면 지금 시각
 sys.path.insert(0, str(LOAD_TEST_DIR / "script"))
 import trace_matrix  # noqa: E402  (scenario.md, scenario-tests.md 읽기)
 
@@ -60,11 +64,15 @@ def render(data):
     return "\n\n".join(blocks) + "\n"
 
 
+def run_name():
+    return f"{datetime.now():%Y%m%d_%H%M%S}"
+
+
 def make(query_file):
-    query_file = Path(query_file)
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / f"{query_file.stem}.md"
-    out.write_text(render(json.loads(query_file.read_text(encoding="utf-8"))), encoding="utf-8")
+    data = json.loads(Path(query_file).read_text(encoding="utf-8"))
+    out = OUT_DIR / (os.environ.get(RUN_ENV) or run_name()) / f"{data['name']}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(data), encoding="utf-8")
     print(f"저장: {out}")
     return out
 
