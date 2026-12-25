@@ -33,6 +33,7 @@
 | **모의 데이터 분포 수정** | `load-test/data-gen/member_data.py` 상단 상수 | 시나리오 값(§ 표시)과 시나리오에 없어 정한 생성 파라미터(`SEND_SIGMA`, `POP_CLAMP_Q` 등, 테스트 결과로 조정)를 나눠 둠 |
 | **[보관] 메시지 기준 생성기** | `load-test/data-gen/archive/chat_message_data.py` | 전체 테이블을 만들던 이전 생성기 (수정 금지, 현재 파이프라인에서 쓰지 않음) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
+| **NHN DB 적재 (로컬 → 서버 → DB)** | `load-test/script/temp/nhn_load.py`<br>`load-test/script/temp/server_load.py` | CSV를 압축해 WAS로 올리고(끊기면 이어받기) 서버에서 50만 행마다 커밋하며 적재. NHN DB에 큰 데이터를 넣을 때는 `load.py` 대신 사용 (사용자 결정 2026-12-25). 행이 있는 테이블에는 넣지 않음. 옵션: 테이블 이름, `--truncate`, `--stop`. 실행: load-test에서 `uv run python script/temp/nhn_load.py`. `server_load.py`는 직접 실행하지 않음 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
 | **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
