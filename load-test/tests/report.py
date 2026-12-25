@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+쿼리 결과(out/query/*.json)를 시나리오 원문, 테스트 항목과 함께 놓은 문서를 만든다. DB에 접속하지 않는다.
+
+- 출력: load-test/out/snapshot/<테스트 파일명>_<년월일_시분초>.md. 결과표마다 바로 아래에 사용한 쿼리를 토글로 넣는다
+- 맞음/틀림을 판정하지 않는다. 판단은 결과표를 보는 사람이 한다
+
+보통은 각 테스트가 불러 쓴다. 문서만 다시 만들 때 (load-test 폴더에서)
+  uv run python tests/report.py out/query/test_s0_time_20261225_101500.json
+"""
+import json
+import sys
+from pathlib import Path
+
+LOAD_TEST_DIR = Path(__file__).resolve().parent.parent
+OUT_DIR = LOAD_TEST_DIR / "out" / "snapshot"
+sys.path.insert(0, str(LOAD_TEST_DIR / "script"))
+import trace_matrix  # noqa: E402  (scenario.md, scenario-tests.md 읽기)
+
+
+def cell(column, value):
+    if value is None:
+        return "NULL"
+    is_count = isinstance(value, int) and not column.endswith("_id")   # ID는 검색하기 쉽게 쉼표 없이
+    return f"{value:,}" if is_count else str(value)
+
+
+def result_table(results):
+    """같은 제목의 결과들을 한 표로 이어 붙인다"""
+    ok = [r for r in results if "error" not in r]
+    blocks = []
+    if ok:
+        columns = ok[0]["columns"]
+        rows = [row for r in ok for row in r["rows"]]
+        blocks.append("\n".join(["| " + " | ".join(columns) + " |", "|" + " --- |" * len(columns)] +
+                                ["| " + " | ".join(cell(c, v) for c, v in zip(columns, row)) + " |" for row in rows]))
+    blocks += [f"조회 실패: `{r['error']}`" for r in results if "error" in r]
+    return "\n\n".join(blocks)
+
+
+def query_toggle(results):
+    sql = "\n\n".join(r["sql"] + ";" for r in results)
+    return f"<details>\n<summary>사용한 쿼리</summary>\n\n```sql\n{sql}\n```\n\n</details>"
+
+
+def render(data):
+    tests, conditions = trace_matrix.load_tests(), trace_matrix.load_conditions()
+    blocks = [f"# {data['name']}",
+              f"- 조회 대상: 로컬 MySQL perf\n- 조회 시각: {data['queried_at']}"]
+    for test_id, items in data["tests"].items():
+        scenario = "<br>".join(f"{trace_matrix.label(c)} (scenario.md:{c['line']})"
+                               for c in conditions if test_id in c["tags"]) or "없음 (DDL 근거)"
+        blocks.append(f"---\n\n## {test_id}\n\n| | 원문 |\n| --- | --- |\n| **시나리오** | {scenario} |\n"
+                      f"| **테스트 항목** | {trace_matrix.esc(tests[test_id]['content'])} |")
+        for item in items:
+            blocks += [f"**{item['title']}**", result_table(item["results"]), query_toggle(item["results"])]
+    return "\n\n".join(blocks) + "\n"
+
+
+def make(query_file):
+    query_file = Path(query_file)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out = OUT_DIR / f"{query_file.stem}.md"
+    out.write_text(render(json.loads(query_file.read_text(encoding="utf-8"))), encoding="utf-8")
+    print(f"저장: {out}")
+    return out
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("사용법: python tests/report.py <out/query/*.json>")
+    make(sys.argv[1])

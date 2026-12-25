@@ -24,10 +24,12 @@
 | **시나리오 검증 절차 (작업 방식)** | `docs/load-test/scenario-verification.md` | 시나리오 원본 고정 → 테스트 목록 작성 → 태그 연결 → 추적 매트릭스로 빈틈 확인 → 사용자에게 이유별 보고 → 결정 반영 순서. 테스트 목록이나 시나리오 태그를 다루기 전에 먼저 읽을 것 |
 | **시나리오 ↔ 테스트 대조 (추적 매트릭스)** | `load-test/script/trace_matrix.py`<br>`load-test/out/trace-matrix/` | 시나리오 태그와 테스트 목록을 읽어 조건별 테스트 표, 테스트 없는 조건, 태그 없는 테스트, 잘못된 태그를 `trace-matrix-YYYYMMDD_HHMMSS.md`로 출력 (자동 생성, git 제외). 실행: `python load-test/script/trace_matrix.py` |
 | **추적 매트릭스 AI 분석** | `docs/load-test/trace-matrix-analysis/` | 매트릭스와 같은 타임스탬프의 `analysis-*.md`. 불일치·빈틈마다 이유와 타당성, 사람 결정 기록 (git 포함). 구성은 디렉토리 `README.md` |
-| **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 적재된 데이터가 시나리오를 지키는지 확인할 항목(ID·근거·판정). 사람이 확정한 뒤 조회 SQL(`load-test/snapshot/<ID>.sql`) 작성 |
-| **NHN DB의 실제 분포 확인** | `load-test/script/db_snapshot.py`<br>`load-test/snapshot/<ID>.sql` | 3308 터널로 접속해 아래 로컬 확인과 같은 SQL을 읽기 전용으로 실행하고 `out/snapshot/<ID 또는 절>.md`로 출력. 부하 테스트 중에는 실행하지 않음. 실행: load-test에서 `uv run python script/db_snapshot.py T0-06` |
-| **로컬 DB에서 시나리오와 실제 데이터 비교** | `load-test/script/local_verify.py`<br>`load-test/snapshot/<ID>.sql`<br>`load-test/out/snapshot/` | 코드 대신 결과를 사람이 보고 판단하기 위한 조회 (판정 없음). 쿼리가 쓰는 테이블을 로컬 `perf`(3307)에 보조 인덱스·FK 없이 적재하고(CSV가 그대로면 생략, `--reload`로 강제), `scenario.md`의 ID 태그로 찾은 조건 원문과 결과표를 `<ID 또는 절>.local.md`로 출력 (git 제외). SQL은 129개 중 48개. 나머지는 CSV를 만들지 않는 테이블이 필요해 문서 끝에 "조회하지 못한 항목"으로 표시. 실행 중에만 로컬 서버의 버퍼 풀을 2GB로 올림. `--restore`는 테이블을 원래 구조로 되돌림(데이터는 지워짐, 구조는 `out/local-ddl/`에 저장). 실행: load-test에서 `uv run python script/local_verify.py [T1 또는 T0-06]` |
-| **로컬 DB 조회 결과를 시각별로 보관 (T0)** | `load-test/script/snap.py`<br>`load-test/out/snapshot/test_s0_time_YYYYMMDD_HHMMSS.md` | 이미 적재된 로컬 `perf`를 `snapshot/T0-*.sql`로 조회해 시나리오 원문·테스트 목록과 ID별로 나란히 저장 (실행마다 새 파일, git 제외, 판정 없음). 적재·삭제를 하지 않으며 적재본이 CSV와 다르면 중단. 약 9분 걸리며 대부분 T0-03. 실행: load-test에서 `uv run python script/snap.py` |
+| **시나리오 검증 테스트 목록** | `docs/load-test/scenario-tests.md` | 적재된 데이터가 시나리오를 지키는지 확인할 항목(ID·근거·판정). 사람이 확정한 뒤 조회 SQL(`load-test/tests/test_s*.py`) 작성 |
+| **시나리오 테스트 전체 실행** | `load-test/script/run_tests.py` | `TEST_` 인덱스 생성 → `tests/test_s*.py` 전부 실행 → `TEST_` 인덱스 삭제 (실패·Ctrl+C에도 삭제). 대상은 `localhost:LOCAL_PORT`(`load-test/.env`)의 `perf`. 데이터는 적재하지 않음. 실행: load-test에서 `uv run python script/run_tests.py` |
+| **시나리오 테스트 SQL 확인/수정** | `load-test/tests/test_s0_time.py` | 절마다 파일 하나. SQL을 안에 두고 조회 결과를 `out/query/*.json`으로 저장한 뒤 `report.py`로 문서를 만듦. 모든 테이블이 적재된 것을 전제로 작성 (사용자 결정 2026-12-25). 현재 §0만 있고 §1~§8은 아직 없음 (이전 SQL 48개는 커밋 `7c72b93e`의 `load-test/snapshot/`에 있음) |
+| **테스트 결과 문서 형식 수정** | `load-test/tests/report.py`<br>`load-test/out/snapshot/` | 시나리오 원문 → 테스트 항목 → 결과표 → 사용한 쿼리(토글) 순서의 `<테스트 파일명>_YYYYMMDD_HHMMSS.md` 생성 (판정 없음, git 제외). 쿼리를 다시 돌리지 않고 문서만 만들려면 `uv run python tests/report.py out/query/<파일>.json` |
+| **테스트용 인덱스 추가/삭제** | `load-test/tests/index.py` | 이름은 `TEST_`로 시작. **SQL을 고쳐도 단독 실행이 30초를 넘는 쿼리에만** 추가 (사용자 결정 2026-12-25). `EXPLAIN ANALYZE`도 30초를 넘으면 중단하고 판단. 직접 실행: `uv run python tests/index.py create` 또는 `drop` |
+| **테스트 DB 접속·동시 실행 수 수정** | `load-test/tests/db.py` | 접속 정보, 세션 메모리 설정, 동시 실행 수(3) |
 | **모의 데이터 분포 수정** | `load-test/data-gen/member_data.py` 상단 상수 | 시나리오 값(§ 표시)과 시나리오에 없어 정한 생성 파라미터(`SEND_SIGMA`, `POP_CLAMP_Q` 등, 테스트 결과로 조정)를 나눠 둠 |
 | **[보관] 메시지 기준 생성기** | `load-test/data-gen/archive/chat_message_data.py` | 전체 테이블을 만들던 이전 생성기 (수정 금지, 현재 파이프라인에서 쓰지 않음) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
@@ -101,11 +103,12 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대함.
-- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 테스트 목록은 전체 행 전제를 유지하므로 생략한 테이블이 필요한 항목은 "조회하지 못한 항목"으로 남는 것이 정상. 7개 테이블만으로 확인할 수 있는 항목 중 알려진 불일치는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
+- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 테스트 목록은 전체 행 전제를 유지하므로 생략한 테이블이 필요한 항목은 로컬에 남은 이전 데이터로 조회되어 이번 생성 데이터의 결과가 아님. 7개 테이블만으로 확인할 수 있는 항목 중 알려진 불일치는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
 - **생략 테이블에서 오는 값 (사용자 결정 2026-12-23):** 원본이 없는 상태로 계산함. `member.score` 36, `chat_room.last_message_at` NULL, `member.member_withdraw_reason_id` NULL
 - **파트너 상한 50명의 의도 (사용자 확인 2026-12-20):** 서버 비즈니스 규칙이 아님(서버에는 상한 없음). 인기도 편중 때문에 한 회원에게 채팅방이 비현실적으로 몰리는 것을 막는 현실성 장치. 상한을 바꾸거나 없애자고 제안할 때 이 의도를 기준으로 판단
 - **사람 소유 문장:** `scenario.md` [규모 예외] 절의 "모든 테이블의 행을 본문대로 생성" 문장은 현재 생성 범위와 다르지만 사람이 고칠 부분이라 AI가 수정하지 않음
-- **결과 확인 (사용자 결정 2026-12-25):** CSV를 읽는 pytest는 모두 없애고 로컬 `perf`를 SQL로 조회해 확인함. `uv run python script/local_verify.py` (load-test에서). 감안하기로 정한 불일치를 새로 정하면 이 절에 기록
+- **결과 확인 (사용자 결정 2026-12-25):** CSV를 읽는 pytest는 모두 없애고 로컬 `perf`를 SQL로 조회해 확인함. `uv run python script/run_tests.py` (load-test에서). 감안하기로 정한 불일치를 새로 정하면 이 절에 기록
+- **로컬 적재:** `DB_PORT=3307`로 `load.py --truncate --no-wipe`. `--no-wipe`가 없으면 `perf` 스키마 전체를 비움. 로컬의 7개 생성 테이블은 이전 적재 때 보조 인덱스·FK를 뺀 상태이며, 저장해 둔 원래 구조는 `load-test/out/local-ddl/`에 있음
 - **검증:** 시나리오 일치 여부는 테스트 목록(`docs/load-test/scenario-tests.md`)의 ID별 SQL 조회 결과를 사람이 보고 판단. 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
 ### `archive/chat_message_data.py`의 알려진 시나리오 불일치 (완료본, 수정하지 않음)

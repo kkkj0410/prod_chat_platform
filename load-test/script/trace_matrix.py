@@ -73,7 +73,8 @@ def load_tests():
     for line in read(TESTS):
         if TEST_ROW_RE.match(line):
             c = cells(line)
-            tests[c[0]] = dict(basis=c[1], content="|".join(c[2:-1]), judge=c[-1])
+            # 뒤쪽 해석 표에 같은 ID가 다시 나와도 테스트 표의 첫 행을 쓴다
+            tests.setdefault(c[0], dict(basis=c[1], content="|".join(c[2:-1]), judge=c[-1]))
     return tests
 
 
