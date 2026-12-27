@@ -485,7 +485,7 @@ def emit_requests(P: dict) -> None:
     cont = np.array(CONTENT, dtype=object)
     n = len(P["t"])
     responded = np.where(P["delay"] >= 0, P["t"] + P["delay"], -1)
-    updated = np.where(responded >= 0, responded, np.where(P["status"] == 4, P["t"] + 7 * DAY, P["t"]))
+    updated = np.where(responded >= 0, responded, np.where(P["status"] == 4, P["t"] + PARTNER_EXPIRE_H * HOUR, P["t"]))
 
     def df(lo, hi):
         return pd.DataFrame(dict(
