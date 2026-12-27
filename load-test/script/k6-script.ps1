@@ -39,7 +39,7 @@ k6 run \
   -e LOGIN_CSV=/home/ubuntu/k6/login/login.csv \
   __EXTRA_ENV__ \
   -e RESULT_FILE=result/result-$ts.log \
-  --log-output="file=./result/sample_$ts.log" \
+  --log-output="file=./result/sample-$ts.log" \
   --log-format=json \
   script.js
 '@ -replace "`r", ""

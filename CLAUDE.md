@@ -75,6 +75,11 @@
 - **소프트 딜리트 및 DB 제약조건**:
   - 회원 탈퇴는 `deleted_at`을 활용한 소프트 딜리트 정책을 사용합니다.
   - 재가입 지원을 위해 MySQL 가상 컬럼(Generated Column, `deleted_at IS NULL` 조건)을 활용한 복합 UNIQUE 제약조건(`platform`, `platform_id`)을 사용합니다.
+- **파일·디렉터리 이름 규칙 (`load-test/`, `docs/`)**: 기본은 `kebab-case`, Python 파일만 `snake_case`를 씁니다.
+  - Python 파일: `db_metrics.py` (`-`가 있으면 import할 수 없음)
+  - 디렉터리·문서·`.ps1`: `db-metrics/`, `scenario-tests.md`, `k6-script.ps1`. 새 디렉터리는 가능하면 한 단어로 짓고, Python에서 import하는 패키지 디렉터리에는 `-`를 쓰지 않습니다.
+  - 예외: k6 API 스크립트(`GET_api_v1_members_local_seed.js`처럼 `메서드_경로`), 시각 표기(`YYYYMMDD_HHMMSS`), 도구나 관례로 이름이 정해진 파일(`README.md`, `CLAUDE.md`, `pull_request_template.md`)
+  - Kotlin 소스는 기존 Kotlin 관례(`MemberService.kt`)를 따릅니다.
 
 ---
 

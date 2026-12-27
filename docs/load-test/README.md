@@ -35,16 +35,16 @@
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
 | **NHN DB 적재 (로컬 → 서버 → DB)** | `load-test/script/temp/nhn_load.py`<br>`load-test/script/temp/server_load.py` | CSV를 압축해 WAS로 올리고(끊기면 이어받기) 서버에서 50만 행마다 커밋하며 적재. NHN DB에 큰 데이터를 넣을 때는 `load.py` 대신 사용 (사용자 결정 2026-12-25). 행이 있는 테이블에는 넣지 않음. 옵션: 테이블 이름, `--truncate`, `--stop`. 실행: load-test에서 `uv run python script/temp/nhn_load.py`. `server_load.py`는 직접 실행하지 않음 |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
-| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data-gen-run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
+| **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data_gen_run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
 | **채팅 조회용 계정/방 목록 생성 (보관)** | `load-test/data-gen/archive/chat_message_login.py` | [보관] JWT + 회원별 최근 방(recent_rooms)/나머지 방(other_rooms) 추출. archive k6 채팅 조회 스크립트용 |
 | **주변 회원 조회 API k6 시나리오 확인/수정** | `load-test/k6/GET_api_v1_members_local_seed.js` | `GET /api/v1/members/local/{seed}` 대상 폐쇄형(VU 고정) 부하. 핵심 지표 goodput(초당 200+ok+`GOOD_MS` 이내 응답 수). 요청마다 새 seed, login.csv 전체 랜덤 선택. 필터: 70% 없음 / 30% FILTER_PRESETS 5종 31가지 조합 균등 랜덤(`NO_FILTER_RATE`로 비율 조정). 각 프리셋은 슬로우쿼리 탐지 목적으로 넓은 값 범위 적용 (age 20~30대, goal 상위 3개, style 4개, experience 전범위-13%, body ±2σ) |
 | **채팅 조회 API k6 시나리오 확인/수정** | `load-test/k6/archive/GET_api_v1_chats_chatRoomId_messages.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 (보관용, 신규 스크립트는 `load-test/k6/`에 추가) |
 | **원격 k6 실행 및 로그 동기화** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | k6 서버로의 스크립트 전송, 원격 실행 및 로컬 결과 다운로드 자동화 (`-Script`로 대상 스크립트, `-EnvArgs`로 k6 환경변수, `-Tag`로 결과 파일명 태그 지정) |
-| **테스트 결과/로그 확인** | `load-test/out/result/` | `result-*.log` (RPS별 Latency, Error 요약표), `sample_*.log` (요청/응답 JSON 샘플) |
+| **테스트 결과/로그 확인** | `load-test/out/result/` | `result-*.log` (RPS별 Latency, Error 요약표), `sample-*.log` (요청/응답 JSON 샘플, 2026-12-27 이전 파일은 `sample_*.log`) |
 | **지표 추출 전체 실행** | `load-test/script/metrics.py`<br>`load-test/metrics/` | `metrics/*.py`를 모두 찾아 받은 인자 그대로 실행. 새 지표 스크립트는 `load-test/metrics/`에 넣으면 자동 포함되며, 같은 인자(로그 경로, `--last-log`, `--from`/`--to`)를 받고 결과를 `load-test/out/metrics/<이름>/`에 저장해야 함. 실행: load-test에서 `uv run python script/metrics.py` |
 | **DB 서버 지표 추출 (CPU·메모리·디스크)** | `load-test/metrics/db_metrics.py`<br>`load-test/out/metrics/db-metrics/` | NHN RDS API에서 지표 11종을 받아 k6 결과 로그의 단계별 측정 구간마다 평균/최대 표(`.md`)와 1분 단위 원본(`.csv`)을 만듦 (git 제외). `.env`에 `NHN_RDS_APPKEY`, `NHN_DB_INSTANCE_ID` 필요. 조회 전용인 v2.0 API를 쓰므로 Access Key·Secret은 넣지 않음. 지표가 1분 간격이라 k6는 `MEASURE_S=300` 이상 권장. 실행: load-test에서 `uv run python metrics/db_metrics.py` (최근 30분), 부하 테스트 직후에는 `--last-log` (최근 k6 로그의 단계별), 그 밖에 로그 경로나 `--from`/`--to` |
-| **인프라 및 모니터링 환경 확인** | `load-test/!read/readme.md` | 서버/DB 기동, Grafana(3000), Pinpoint(8079) 터널링 절차 |
+| **인프라 및 모니터링 환경 확인** | `load-test/guide/readme.md` | 서버/DB 기동, Grafana(3000), Pinpoint(8079) 터널링 절차 |
 
 ---
 
@@ -92,8 +92,8 @@ RDS MySQL(`DB_URL`)은 외부 공인 IP가 차단되어 있으므로, 데이터 
 ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 ```
 
-### 2) 데이터 적재 파이프라인 자동화 흐름 (`data-gen-run.py`)
-`python load-test/script/data-gen-run.py` 실행 시 아래 순서로 인프라 터널링 및 데이터 주입이 원스톱 자동화됩니다:
+### 2) 데이터 적재 파이프라인 자동화 흐름 (`data_gen_run.py`)
+`python load-test/script/data_gen_run.py` 실행 시 아래 순서로 인프라 터널링 및 데이터 주입이 원스톱 자동화됩니다:
 1. **터널링 자동 수립/확인**: 로컬 포트 `3308`이 열려있는지 확인하고, 미연결 시 `stress.pem`과 `BASE_IP`를 사용하여 백그라운드 SSH 터널링 프로세스를 실행 (바인딩 완료 대기).
 2. **합성 데이터 생성**: `python load-test/data-gen/member_data.py` (회원 500만 기준, 주변 회원 조회 API가 읽는 7개 테이블 CSV 생성).
 3. **고속 DB 적재**: `python load-test/data-gen/load.py` 실행 (로컬 `localhost:3308` 터널을 통해 RDS MySQL로 `LOAD DATA LOCAL INFILE` 고속 병렬 적재).

@@ -48,7 +48,7 @@ DB_USER, DB_PASSWORD, DB_NAME = "root", "1234", "perf"
 # 작은 파일부터 올려 적재를 빨리 시작한다
 TABLES = ["chat_room", "member_image", "address", "image", "member", "chat_participant", "workout_partner_request"]
 
-spec = importlib.util.spec_from_file_location("data_gen_run", HERE.parent / "data-gen-run.py")
+spec = importlib.util.spec_from_file_location("data_gen_run", HERE.parent / "data_gen_run.py")
 data_gen_run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(data_gen_run)       # .env 읽기 재사용
 
