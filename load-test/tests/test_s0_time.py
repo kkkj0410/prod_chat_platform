@@ -196,7 +196,7 @@ PARTNER_REQUEST_AGE = age("FROM workout_partner_request", "requested_at", [
 
 
 RESPONSE_DELAY = delay("FROM workout_partner_request WHERE responded_at IS NOT NULL", "requested_at", "responded_at", [
-    ("1시간 이내", "30%", 1), ("1~24시간", "40%", 24), ("1~7일", "30%", 168)])
+    ("1시간 이내", "30%", 1), ("1~24시간", "70%", 24)])
 
 # 문자열 그대로 묶으면 정렬 규칙(대소문자·악센트 무시) 비교 때문에 30초를 넘어 바이너리로 묶는다
 RESPONSE_BY_STATUS = """\

@@ -86,12 +86,12 @@ GROUP BY kind"""
 # ═════════════════════════════ T2-04, T2-05 상태 ═════════════════════════════
 
 STATUS = value_ratio("workout_partner_request", "status", [
-    ("REJECT", "15%", ["REJECT"]), ("CANCEL", "5%", ["CANCEL"]), ("PENDING", "15%", ["PENDING"]),
-    ("ACCEPT + EXPIRE", "65%", ["ACCEPT", "EXPIRE"])], "상태")
+    ("REJECT", "15%", ["REJECT"]), ("CANCEL", "5%", ["CANCEL"]), ("PENDING", "2%", ["PENDING"]),
+    ("ACCEPT + EXPIRE", "78%", ["ACCEPT", "EXPIRE"])], "상태")
 
 STATUS_TIME = checks("FROM (SELECT /*+ NO_INDEX(workout_partner_request) */ status, requested_at FROM workout_partner_request) x", [
-    ("7일이 지났는데 PENDING", "0건", violations(f"status = 'PENDING' AND requested_at < {NOW} - INTERVAL 7 DAY")),
-    ("7일 이내인데 EXPIRE", "0건", violations(f"status = 'EXPIRE' AND requested_at >= {NOW} - INTERVAL 7 DAY")),
+    ("24시간이 지났는데 PENDING", "0건", violations(f"status = 'PENDING' AND requested_at < {NOW} - INTERVAL 24 HOUR")),
+    ("24시간 이내인데 EXPIRE", "0건", violations(f"status = 'EXPIRE' AND requested_at >= {NOW} - INTERVAL 24 HOUR")),
 ])
 
 
@@ -181,7 +181,7 @@ QUERIES = {
     "T2-01": [("많이 보낸 회원의 비중 (활성 회원 기준)", [SENDER])],
     "T2-02": [("많이 받은 회원의 비중 (활성 회원 기준)", [RECEIVER])],
     "T2-03": [("거리별 비중 (표본: 요청 약 15만 쌍, 무작위 약 31만 쌍)", [DISTANCE]), ("성별 비중 (요청이 무작위보다 높아야 함)", [ATTRIBUTES])],
-    "T2-04": [("요청 상태 (PENDING이 15%보다 높은 것은 감안하기로 한 차이, 사용자 결정 2026-12-23)", [STATUS])],
+    "T2-04": [("요청 상태 (PENDING이 2%보다 높은 것은 감안하기로 한 차이, 사용자 결정 2026-12-23)", [STATUS])],
     "T2-05": [("PENDING·EXPIRE의 요청 시각", [STATUS_TIME])],
     "T2-06": [("같은 (보낸, 받은) 쌍의 요청 수", [REQUESTS_PER_PAIR])],
     "T2-07": [("같은 (보낸, 받은) 쌍의 요청 수", [REQUESTS_PER_PAIR])],
