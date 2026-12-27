@@ -13,20 +13,63 @@ REPO = os.getenv("GITHUB_REPOSITORY")
 TARGET_BRANCH = os.getenv("TARGET_BRANCH")
 CURRENT_BRANCH = os.getenv("GITHUB_HEAD_REF")
 
-def ask_ai(diff):
-    print("🤖 AI 분석 시작...")
-    prompt = f"""
+WORKLOG_DIR = "docs/diff/worklog"
+# AI에게 넘길 자료별 최대 글자 수
+MAX_WORKLOG = 120_000
+MAX_FILES = 20_000
+MAX_CODE = 80_000
+
+
+def git_diff(*args):
+    return subprocess.check_output(
+        ['git', '-c', 'core.quotepath=false', 'diff', *args],
+        encoding='utf-8', errors='replace'
+    )
+
+
+def limit(text, size):
+    return text if len(text) <= size else text[:size] + "\n(분량 제한으로 이하 생략)"
+
+
+def collect_changes():
+    """PR 본문의 자료: 이 PR에서 추가된 작업 일지, 전체 변경 파일 목록, 애플리케이션 코드 diff"""
+    target = f'origin/{TARGET_BRANCH}...HEAD'
+    worklog_diff = git_diff(target, '--', f'{WORKLOG_DIR}/2*.md')
+    worklog = "\n".join(
+        line[1:] for line in worklog_diff.splitlines()
+        if line.startswith('+') and not line.startswith('+++')
+    )
+    files = git_diff('--stat=200', target)
+    # 일지가 있으면 문서와 부하 테스트 코드는 일지로 충분하므로 diff에서 뺀다
+    exclude = [':(exclude)docs', ':(exclude)load-test', ':(exclude)CLAUDE.md'] if worklog.strip() else []
+    code = git_diff(target, '--', '.', *exclude)
+    return {
+        "worklog": limit(worklog, MAX_WORKLOG).strip() or "(없음)",
+        "files": limit(files, MAX_FILES).strip(),
+        "code": limit(code, MAX_CODE).strip() or "(없음)",
+    }
+
+
+def build_prompt(changes):
+    return f"""
     너는 바쁜 팀원들을 위해 핵심만 명확하게 전달하는 시니어 백엔드 개발자야. 
-    아래 [코드 변경사항]을 분석해서 [PR 템플릿] 양식에 맞춰 한국어로 작성해줘.
+    아래 [작업 일지], [변경 파일 목록], [코드 diff]를 분석해서 [PR 템플릿] 양식에 맞춰 한국어로 작성해줘.
+
+    [자료 사용법 - 매우 중요]
+    - [작업 일지]가 주 자료다. 무엇을 왜 했는지는 일지의 What과 Why를 근거로 쓴다. 일지가 "(없음)"이면 [코드 diff]를 근거로 쓴다.
+    - 일지에는 만들었다가 없앤 중간 과정도 있다. 같은 대상을 여러 번 바꿨다면 마지막 상태만 쓰고, [변경 파일 목록]과 맞지 않는 작업은 뺀다.
+    - 일지에 없지만 [변경 파일 목록]이나 [코드 diff]에 큰 변경이 있으면 `(일지에 없음)`을 붙여 함께 쓴다.
+    - 자료에 없는 내용은 추측해서 쓰지 않는다. 비밀키, 토큰, 서버 IP는 쓰지 않는다.
 
     [작성 지침 - 매우 중요]
     1. 간결성: 줄글 형태의 장황한 설명과 파일 경로/이름 나열은 절대 금지한다.
     2. 목적 중심: '어떤 코드를 바꿨는지'보다 '무엇을, 왜 추가/수정했는지' 기능 위주로 요약한다.
     3. TMI 제외: 단순 공백 제거, Import 구문 수정, 사소한 오타 수정 등 비즈니스 로직과 무관한 변경사항은 요약에서 철저히 제외한다.
-    4. 분량 제한: `## 작업사항`의 각 항목은 반드시 '- ' 기호를 사용한 개조식으로 작성하며, 항목당 1줄 이내로 제한한다. 최대 4개 항목을 넘지 않도록 한다.
+    4. 분량 제한: `## 작업사항`의 관련된 작업끼리 주제별로 묶고, 각 항목은 '- **주제**: 무엇을 했는지 (왜 했는지)' 형식의 개조식으로 2줄 이내로 쓴다. 중요한 순서로 최대 8개 항목을 넘지 않도록 한다.
     5. 조건부 생략: 제공된 내용에서 관련 Issue Number를 찾을 수 없다면, `## 관련 Issue Number` 목차(Heading) 자체를 결과물에서 완전히 제외하고 출력하지 않는다.
     6. 조건부 생략(테스트): 코드 변경사항에 테스트 코드(ex. `src/test/` 경로, `*Test` 파일 등) 추가/수정 내역이 없다면, `## 테스트 방법` 목차 아래에는 어떠한 말도 지어내지 말고 완전히 빈칸으로 둔다.
-    7. 슬랙 메시지 포맷 준수: `## 배포 알림(슬랙용)` 목차에는 제공된 양식에 맞춰 작성하되, 코드 변경사항에서 확인되는 API 엔드포인트(GET, POST 등)를 정확히 추출하여 추가/수정 항목에 분류한다.
+    7. 체크리스트: 빌드와 테스트 통과 여부는 자료로 알 수 없으므로 체크하지 않고 `- [ ]` 그대로 둔다.
+    8. PR 본문만 출력한다. 인사말이나 코드 블록(```)으로 감싸지 않는다.
     
     [PR 템플릿]
     ## PR 타입(하나 이상의 PR 타입을 선택해주세요)
@@ -62,16 +105,19 @@ def ask_ai(diff):
     - User 도메인에 대한 Service 테스트 완료
     - 통합 테스트(h2 DB) 진행
     
-    ## 배포 알림(슬랙용)
-    [서버]
-    대상: ({TARGET_BRANCH}가 develop이면 'dev 서버', main 또는 master이면 'prod 서버'로 작성)
-    요약: (작업의 핵심 내용을 1~2줄 이내로 작성. 개발자 코멘트나 부연 설명이 있다면 괄호 안에 추가)
-    추가: (새로 추가된 API 엔드포인트 명시. 없으면 해당 줄 생략)
-    수정: (수정된 API 엔드포인트 또는 주요 정책 명시. 없으면 해당 줄 생략)
-    
-    [코드 변경사항(diff)]
-    {diff[:15000]}
+    [작업 일지]
+    {changes["worklog"]}
+
+    [변경 파일 목록]
+    {changes["files"]}
+
+    [코드 diff]
+    {changes["code"]}
     """
+
+
+def ask_ai(prompt):
+    print("🤖 AI 분석 시작...")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     data = json.dumps(payload).encode('utf-8')
@@ -97,14 +143,11 @@ def update_pr_body(body):
 
 if __name__ == "__main__":
     try:
-        diff_text = subprocess.check_output(
-            ['git', 'diff', f'origin/{TARGET_BRANCH}...HEAD'],
-            encoding='utf-8'
-        )
+        changes = collect_changes()
 
-        if diff_text.strip():
+        if changes["files"]:
             # 1. AI 답변을 먼저 생성합니다.
-            ai_response = ask_ai(diff_text)
+            ai_response = ask_ai(build_prompt(changes))
 
             # 3. 그 다음 업데이트를 시도합니다.
             update_pr_body(ai_response)

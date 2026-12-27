@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   summarize:
+    # 터미널의 AI가 본문을 작성해 올린 PR(표식 있음)은 덮어쓰지 않는다
+    if: ${{ !contains(github.event.pull_request.body, '<!-- ai-pr-body -->') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
