@@ -5,7 +5,7 @@ NHN Cloud RDS for MySQL의 DB 서버 지표(CPU, 메모리, 디스크 등)를 �
 
 - k6 결과 로그를 주면 timeline의 단계(VU 또는 RPS)별 측정 구간마다 평균/최대를 계산한다
 - 시각을 직접 주면 그 구간 하나만, 아무것도 주지 않으면 지금부터 최근 30분을 계산한다
-- 결과: load-test/out/db-metrics/<구간 시작 년월일_시분초>.md (평균/최대 표), .csv (1분 단위 원본 값)
+- 결과: load-test/out/metrics/db-metrics/<구간 시작 년월일_시분초>.md (평균/최대 표), .csv (1분 단위 원본 값)
 
 준비 (load-test/.env)
   NHN_RDS_APPKEY      RDS for MySQL 서비스의 Appkey (조회만 되는 v2.0 API라 Access Key는 필요 없음)
@@ -13,10 +13,10 @@ NHN Cloud RDS for MySQL의 DB 서버 지표(CPU, 메모리, 디스크 등)를 �
   NHN_RDS_REGION      생략하면 kr1 (판교)
 
 실행 (load-test 폴더에서)
-  uv run python script/db_metrics.py                                   # 지금부터 최근 30분
-  uv run python script/db_metrics.py --last-log                        # 가장 최근 k6 결과 로그 (부하 테스트 직후)
-  uv run python script/db_metrics.py out/result/result-xxx.log
-  uv run python script/db_metrics.py --from "2026-12-27 10:00" --to "2026-12-27 10:10"   # 한국 시각
+  uv run python metrics/db_metrics.py                                   # 지금부터 최근 30분
+  uv run python metrics/db_metrics.py --last-log                        # 가장 최근 k6 결과 로그 (부하 테스트 직후)
+  uv run python metrics/db_metrics.py out/result/result-xxx.log
+  uv run python metrics/db_metrics.py --from "2026-12-27 10:00" --to "2026-12-27 10:10"   # 한국 시각
 
 주의: 지표가 1분 간격이라 측정 구간이 120초면 값이 2개뿐이다. k6를 MEASURE_S=300 이상으로 실행할 것
 """
@@ -31,7 +31,7 @@ import requests
 
 LOAD_TEST_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = LOAD_TEST_DIR / ".env"
-OUT_DIR = LOAD_TEST_DIR / "out" / "db-metrics"
+OUT_DIR = LOAD_TEST_DIR / "out" / "metrics" / "db-metrics"
 RESULT_DIRS = [LOAD_TEST_DIR / "k6" / "out" / "result", LOAD_TEST_DIR / "out" / "result"]
 KST = timezone(timedelta(hours=9))
 DEFAULT_MINUTES = 30    # 인자 없이 실행하면 조회할 최근 시간(분)
