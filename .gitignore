@@ -56,4 +56,7 @@ out/
 ### .json
 /src/main/resources/firebase/*.json
 
-/stress/
+/load-test/.env
+/load-test/.ssh
+/load-test/out
+/load-test/**/__pycache__
