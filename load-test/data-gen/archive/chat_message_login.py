@@ -24,7 +24,7 @@ import time
 TRAFFIC = 2000
 RATIO = {"heavy": 5, "normal": 25, "light": 70}
 
-JWT_SECRET = "E8l1jy3wDp2lXwInqbq1xfOwp6J0GwDLGBn3RlyNMfTS6M3xqM"
+# 서명 키는 load-test/.env의 JWT_SECRET에서 읽는다
 SECRET_IS_BASE64 = True         # 서버가 Base64 디코딩한 바이트로 서명함
 
 # 만료 방식
@@ -48,6 +48,16 @@ OUT_FILE = os.path.join(OUT_DIR, "login.csv")
 # =====================================================================
 
 EMAIL_RE = re.compile(r"^(heavy|normal|light)(\d+)@" + re.escape(EMAIL_DOMAIN) + r"$")
+
+
+def read_jwt_secret() -> str:
+    """load-test/.env의 JWT_SECRET (서버의 jwt.secret과 같은 값)"""
+    with open(os.path.join(_LOAD_TEST_DIR, ".env"), encoding="utf-8-sig") as f:
+        for line in f:
+            m = re.match(r"\s*JWT_SECRET\s*=\s*(.+?)\s*$", line)
+            if m:
+                return m[1].strip("\"'")
+    raise SystemExit("load-test/.env에 JWT_SECRET이 없습니다.")
 
 
 def decode_secret(s: str) -> bytes:
@@ -123,7 +133,8 @@ def decode_payload(token):
 def main():
     if SEED is not None:
         random.seed(SEED)
-    key = decode_secret(JWT_SECRET) if SECRET_IS_BASE64 else JWT_SECRET.encode("utf-8")
+    secret = read_jwt_secret()
+    key = decode_secret(secret) if SECRET_IS_BASE64 else secret.encode("utf-8")
 
     counts = split_by_ratio(TRAFFIC, RATIO)
     print(f"트래픽 {TRAFFIC:,} → 계정 배분 {counts}")
