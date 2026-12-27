@@ -122,6 +122,7 @@
 - **문서 목록**:
   - `docs/load-test/`: 부하 테스트(`load-test/`) 모듈 작업 가이드 및 파일 탐색 안내 (`docs/load-test/README.md`)
   - `docs/load-test/trace-matrix-analysis/`: 시나리오 ↔ 테스트 추적 매트릭스의 AI 분석·사람 결정 기록 (`docs/load-test/trace-matrix-analysis/README.md`). **`trace_matrix.py`로 매트릭스를 만들면 같은 타임스탬프의 분석 파일 작성이 필수**
+  - `docs/load-test/metrics-analysis/`: 부하 테스트 결과의 AI 분석 기록 (`docs/load-test/metrics-analysis/README.md`). **사용자가 부하 테스트를 요청하면 이 README의 순서대로 실행하고, 결과 폴더와 같은 이름의 분석 파일까지 작성**
   - `docs/api/`: 부하 테스트 대상 API 상세 안내 (전체 API 목록 아님, `docs/api/README.md`)
   - `docs/diff/`: 개발자를 위한 일자별 변경 내역 및 작업 일지 가이드 (`docs/diff/README.md`)
   - `docs/diff/worklog/`: 일자별 데일리 작업 일지 보관 디렉터리 (`docs/diff/worklog/README.md`)
@@ -161,4 +162,5 @@
   - 작업 방식 규칙 → `CLAUDE.md`
   - 부하 테스트 데이터·생성기 결정 → `docs/load-test/README.md`
   - 추적 매트릭스 절차 → `docs/load-test/trace-matrix-analysis/README.md`, `docs/load-test/scenario-verification.md`
+  - 부하 테스트 실행·분석 절차 → `docs/load-test/metrics-analysis/README.md`
   - 일지 작성 방식 → `docs/diff/README.md` (요약은 이 파일 7절)
