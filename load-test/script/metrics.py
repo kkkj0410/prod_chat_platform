@@ -9,20 +9,23 @@
     out_dir 결과를 저장할 폴더
 - metrics/*.py를 이름순으로 찾아 실행하므로, 새 지표는 run()이 있는 파일을 폴더에 넣기만 하면 된다
 - load-test/.env의 값은 환경변수로 올려 둔다
-- 결과는 load-test/out/metrics/<실행한 년월일_시분초>/<스크립트 이름>.md 로 모인다
+- 결과는 load-test/out/metrics/<년월일_시분초>/<스크립트 이름>.md 로 모인다
+    k6 결과(k6.log)를 쓰면 그 로그가 있는 폴더, 아니면 실행한 시각으로 새로 만든 폴더
+    다른 곳에 있는 로그를 지정하면 새 폴더에 k6.log로 복사해 둔다
 - 하나가 실패해도 나머지는 실행하고, 마지막에 결과가 없는 스크립트를 알려 준다
 - 그 시간대의 측정이 없거나 조회에 실패한 지표는 이유만 적은 <스크립트 이름>.md를 남긴다
 
 실행 (load-test 폴더에서)
   uv run python script/metrics.py                                   # 지금부터 최근 30분
   uv run python script/metrics.py --last-log                        # 가장 최근 k6 결과 로그 (부하 테스트 직후)
-  uv run python script/metrics.py out/result/result-xxx.log
+  uv run python script/metrics.py out/metrics/20261227_143000/k6.log
   uv run python script/metrics.py --from "2026-12-27 10:00" --to "2026-12-27 10:10"   # 한국 시각
 """
 import argparse
 import importlib
 import os
 import re
+import shutil
 import sys
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -32,7 +35,6 @@ LOAD_TEST_DIR = Path(__file__).resolve().parent.parent
 METRICS_DIR = LOAD_TEST_DIR / "metrics"
 OUT_DIR = LOAD_TEST_DIR / "out" / "metrics"
 ENV_FILE = LOAD_TEST_DIR / ".env"
-RESULT_DIRS = [LOAD_TEST_DIR / "k6" / "out" / "result", LOAD_TEST_DIR / "out" / "result"]
 KST = timezone(timedelta(hours=9))
 DEFAULT_MINUTES = 30    # 인자 없이 실행하면 조회할 최근 시간(분)
 
@@ -48,7 +50,7 @@ def load_env():
 
 
 def latest_log() -> Path:
-    logs = [p for d in RESULT_DIRS for p in d.glob("result*.log")]
+    logs = list(OUT_DIR.glob("*/k6.log"))
     if not logs:
         sys.exit("k6 결과 로그가 없습니다. 로그 경로나 --from/--to를 지정하세요.")
     return max(logs, key=lambda p: p.stat().st_mtime)
@@ -78,8 +80,8 @@ def read_timeline(log: Path) -> list[Phase]:
     return phases
 
 
-def read_phases() -> tuple[str, list[Phase]]:
-    """실행 인자를 읽어 (조회 대상 이름, 조회 구간 목록)을 돌려준다"""
+def read_phases() -> tuple[str, list[Phase], Path | None]:
+    """실행 인자를 읽어 (조회 대상 이름, 조회 구간 목록, k6 결과 로그)를 돌려준다"""
     ap = argparse.ArgumentParser(description="부하 테스트 구간의 지표를 모두 추출")
     ap.add_argument("log", nargs="?", type=Path, help="k6 결과 로그")
     ap.add_argument("--last-log", action="store_true", help="가장 최근 k6 결과 로그 사용")
@@ -89,6 +91,7 @@ def read_phases() -> tuple[str, list[Phase]]:
     if bool(args.start) != bool(args.stop) or sum(map(bool, (args.log, args.last_log, args.start))) > 1:
         ap.error("로그 경로, --last-log, --from/--to 한 쌍 중 하나만 지정하세요")
 
+    log = None
     if args.start:
         start, stop = (datetime.fromisoformat(s).replace(tzinfo=KST) for s in (args.start, args.stop))
         if start >= stop:
@@ -96,29 +99,42 @@ def read_phases() -> tuple[str, list[Phase]]:
         source, phases = "직접 지정한 구간", [("전체", start, stop)]
     elif args.log or args.last_log:
         log = args.log or latest_log()
-        source, phases = log.name, read_timeline(log)
+        log = log.resolve()
+        source = f"{log.parent.name}/{log.name}" if log.name == "k6.log" else log.name
+        phases = read_timeline(log)
     else:
         now = datetime.now(KST)
         source, phases = f"최근 {DEFAULT_MINUTES}분", [("전체", now - timedelta(minutes=DEFAULT_MINUTES), now)]
-    return source, phases
+    return source, phases, log
 
 
 def write_empty(path: Path, period: str, reason: str):
-    """결과가 없는 지표의 자리에 이유만 적은 문서를 남긴다"""
+    """결과가 없는 지표의 자리에 이유만 적은 문서를 남긴다. 전에 받아 둔 결과가 있으면 덮어쓰지 않는다"""
+    title = f"# {path.stem}\n"
+    if path.exists() and not path.read_text(encoding="utf-8").startswith(title):
+        print(f"이전에 받은 {path.name}을 그대로 둡니다.")
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"# {path.stem}\n\n- 대상: {period}\n\n{reason}\n", encoding="utf-8")
+    path.write_text(f"{title}\n- 대상: {period}\n\n{reason}\n", encoding="utf-8")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    source, phases = read_phases()
+    source, phases, log = read_phases()
     first, last = phases[0][1], phases[-1][2]
     period = f"{source} ({first.astimezone(KST):%Y-%m-%d %H:%M} ~ {last.astimezone(KST):%Y-%m-%d %H:%M})"
     print(f"조회 대상: {period}")
 
     load_env()
-    out_dir = OUT_DIR / f"{datetime.now(KST):%Y%m%d_%H%M%S}"
+    if log and log.name == "k6.log" and log.parent.parent == OUT_DIR:
+        out_dir = log.parent
+    else:
+        out_dir = OUT_DIR / f"{datetime.now(KST):%Y%m%d_%H%M%S}"
+        if log:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(log, out_dir / "k6.log")
+            shutil.copystat(log, out_dir / "k6.log")        # 수정 시각을 유지해 --last-log의 순서가 바뀌지 않게
     sys.path.insert(0, str(METRICS_DIR))
     failed = []
     for path in sorted(METRICS_DIR.glob("*.py")):

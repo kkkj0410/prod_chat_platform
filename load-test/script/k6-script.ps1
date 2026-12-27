@@ -24,7 +24,8 @@ if (-not $envVars["K6_IP"]) { throw "K6_IP가 .env에 없습니다." }
 $key   = Join-Path $root "..\.ssh\stress.pem"
 $src   = Join-Path $root "..\k6\$Script"
 if (-not (Test-Path $src)) { throw "스크립트를 찾을 수 없습니다: $src" }
-$dest  = Join-Path $root "..\k6\out\result"
+$sampleDir  = Join-Path $root "..\out\result"           # 요청/응답 샘플 로그
+$metricsDir = Join-Path $root "..\out\metrics"          # k6 결과: <테스트 시각>\k6.log (metrics.py 결과도 같은 폴더에 저장됨)
 $host_ = "ubuntu@$($envVars['K6_IP'])"
 
 # 1. script.js 업로드
@@ -49,13 +50,19 @@ $remoteCmd = $remoteCmd.Replace('__EXTRA_ENV__', $extraEnv).Replace('__TAG__', $
 
 ssh -t -i $key $host_ $remoteCmd
 
-# 3. 로컬에 없는 로그만 가져오기
-New-Item -ItemType Directory -Force -Path $dest | Out-Null
+# 3. 로컬에 없는 로그만 가져오기 (샘플 -> out\result, 결과 -> out\metrics\<테스트 시각>\k6.log)
+New-Item -ItemType Directory -Force -Path $sampleDir | Out-Null
 $remote = ssh -i $key $host_ "ls ~/k6/result/*.log" | ForEach-Object { Split-Path $_ -Leaf }
 
 foreach ($f in $remote) {
-    if (-not (Test-Path (Join-Path $dest $f))) {
-        scp -i $key "${host_}:~/k6/result/$f" $dest
+    $target = Join-Path $sampleDir $f
+    if ($f -match '^result-(.+)\.log$') {
+        $runDir = Join-Path $metricsDir $Matches[1]
+        $target = Join-Path $runDir "k6.log"
+        New-Item -ItemType Directory -Force -Path $runDir | Out-Null
+    }
+    if (-not (Test-Path $target)) {
+        scp -i $key "${host_}:~/k6/result/$f" $target
     } else {
         Write-Host "skip: $f"
     }
