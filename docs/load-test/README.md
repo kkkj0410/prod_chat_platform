@@ -42,6 +42,7 @@
 | **채팅 조회 API k6 시나리오 확인/수정** | `load-test/k6/archive/GET_api_v1_chats_chatRoomId_messages.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 (보관용, 신규 스크립트는 `load-test/k6/`에 추가) |
 | **원격 k6 실행 및 로그 동기화** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | k6 서버로의 스크립트 전송, 원격 실행 및 로컬 결과 다운로드 자동화 (`-Script`로 대상 스크립트, `-EnvArgs`로 k6 환경변수, `-Tag`로 결과 파일명 태그 지정) |
 | **테스트 결과/로그 확인** | `load-test/out/result/` | `result-*.log` (RPS별 Latency, Error 요약표), `sample_*.log` (요청/응답 JSON 샘플) |
+| **DB 서버 지표 추출 (CPU·메모리·디스크)** | `load-test/script/db_metrics.py`<br>`load-test/out/db-metrics/` | NHN RDS API에서 지표 11종을 받아 k6 결과 로그의 단계별 측정 구간마다 평균/최대 표(`.md`)와 1분 단위 원본(`.csv`)을 만듦 (git 제외). `.env`에 `NHN_RDS_APPKEY`, `NHN_DB_INSTANCE_ID` 필요. 조회 전용인 v2.0 API를 쓰므로 Access Key·Secret은 넣지 않음. 지표가 1분 간격이라 k6는 `MEASURE_S=300` 이상 권장. 실행: load-test에서 `uv run python script/db_metrics.py` (최근 30분), 부하 테스트 직후에는 `--last-log` (최근 k6 로그의 단계별), 그 밖에 로그 경로나 `--from`/`--to` |
 | **인프라 및 모니터링 환경 확인** | `load-test/!read/readme.md` | 서버/DB 기동, Grafana(3000), Pinpoint(8079) 터널링 절차 |
 
 ---
