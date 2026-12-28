@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-@Profile("local", "test")
+@Profile("!perf")
 class RefreshTokenExpireScheduler(
     private val refreshTokenQueryService: RefreshTokenQueryService,
     private val refreshTokenService : RefreshTokenService,

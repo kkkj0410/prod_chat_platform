@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-@Profile("local", "test")
+@Profile("!perf")
 class WorkoutRequestExpireScheduler(
     private val workoutRequestService : WorkoutRequestService,
     private val chatNoticeMessageService: ChatNoticeMessageService,

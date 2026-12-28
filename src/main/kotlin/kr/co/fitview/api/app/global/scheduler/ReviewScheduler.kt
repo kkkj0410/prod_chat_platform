@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-@Profile("local", "test")
+@Profile("!perf")
 class ReviewScheduler(
     private val workoutHistoryQueryService : WorkoutHistoryQueryService,
     private val reviewReminderLogService : ReviewReminderLogService,

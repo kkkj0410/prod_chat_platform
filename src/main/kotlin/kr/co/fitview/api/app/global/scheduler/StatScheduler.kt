@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-@Profile("local", "test")
+@Profile("!perf")
 class StatScheduler(
     private val activeMemberStatService: ActiveMemberStatService,
     private val apiStatService: ApiStatService,
