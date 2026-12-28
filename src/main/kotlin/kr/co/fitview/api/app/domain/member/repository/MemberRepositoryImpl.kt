@@ -164,7 +164,6 @@ class MemberRepositoryImpl(
                     member.id.goe(1).and(member.id.lt(randomMemberId))
                 },
                 member.deletedAt.isNull,
-                member.id.ne(memberId),
                 address.siDo.eq(AddressSiDo.SEOUL),
                 address.lat.between(boundingBox.minLat, boundingBox.maxLat),
                 address.lng.between(boundingBox.minLng, boundingBox.maxLng),
@@ -179,10 +178,14 @@ class MemberRepositoryImpl(
                 inWorkoutStyle(condition.workoutStyle),
                 betweenWorkoutExperience(condition.minWorkoutExperience, condition.maxWorkoutExperience),
             )
-            .limit(size.toLong())
+            .limit(size + 1L)
             .fetch()
 
+        // SQL에 member_id <> ? 를 넣으면 MySQL이 범위를 둘로 나눠 비용을 잘못 계산하고 인덱스를 처음부터 읽을 수 있다.
+        // 그래서 1명 더 조회한 뒤 여기서 본인을 제외한다
         return results
+            .filter { it.memberId != memberId }
+            .take(size)
     }
 
     override fun findMemberWithinRecommendation(member: Member, randomMemberId : Long, size: Int): List<MemberRecommendationResponse> {

@@ -1539,7 +1539,7 @@ class MemberRepositoryTest@Autowired constructor(
             fullAddress = "fullAddress",
         )
         val baseSignupRequest = TestDataFactory.oAuth2SignupRequest(
-            weight = 81,
+            weight = 80,
             address = baseAddress
         )
         oAuth2Service.signup(baseSignupRequest, baseMember.id!!)
@@ -1598,7 +1598,7 @@ class MemberRepositoryTest@Autowired constructor(
         )
 
         // when
-        val response = memberRepository.findMemberWithinLocal(baseMember.id!!, member2.id!!,boundingBox, condition, 100)
+        val response = memberRepository.findMemberWithinLocal(baseMember.id!!, baseMember.id!!, boundingBox, condition, 1)
 
         // then
         assertThat(response).hasSize(1)
