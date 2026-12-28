@@ -33,14 +33,14 @@
 | **모의 데이터 분포 수정** | `load-test/data-gen/member_data.py` 상단 상수 | 시나리오 값(§ 표시)과 시나리오에 없어 정한 생성 파라미터(`SEND_SIGMA`, `POP_CLAMP_Q` 등, 테스트 결과로 조정)를 나눠 둠 |
 | **[보관] 메시지 기준 생성기** | `load-test/data-gen/archive/chat_message_data.py` | 전체 테이블을 만들던 이전 생성기 (수정 금지, 현재 파이프라인에서 쓰지 않음) |
 | **MySQL 대량 적재 로직 수정** | `load-test/data-gen/load.py` | `LOAD DATA LOCAL INFILE` 멀티스레드 병렬 적재 및 스키마 초기화 |
-| **NHN DB 적재 (로컬 → 서버 → DB)** | `load-test/script/temp/nhn_load.py`<br>`load-test/script/temp/server_load.py` | CSV를 압축해 WAS로 올리고(끊기면 이어받기) 서버에서 50만 행마다 커밋하며 적재. NHN DB에 큰 데이터를 넣을 때는 `load.py` 대신 사용 (사용자 결정 2026-12-25). 행이 있는 테이블에는 넣지 않음. 옵션: 테이블 이름, `--truncate`, `--stop`. 실행: load-test에서 `uv run python script/temp/nhn_load.py`. `server_load.py`는 직접 실행하지 않음 |
+| **NHN DB 적재** | `load-test/data-gen/load.py` | 로컬과 NHN 모두 `load.py`로 적재 (사용자 결정 2026-12-27). SSH 터널(3308)을 연 뒤 load-test에서 `uv run python data-gen/load.py --truncate --no-wipe`. 주의점은 4절 3) |
 | **DB 스키마 정합성 검증** | `load-test/data-gen/check.py` | DDL 정의와 MySQL `perf` 데이터베이스 간 컬럼/타입 일치 여부 비교 |
 | **데이터 준비 파이프라인 일괄 실행** | `load-test/script/data_gen_run.py` | SSH 터널 자동 수립(3308) → `member_data.py` → `load.py` → `member_login.py` 순차 실행 및 터널 자동 종료 헬퍼 |
 | **부하테스트 계정/토큰 생성** | `load-test/data-gen/member_login.py` | member.csv 스트리밍 + 등급별 저수지 샘플링으로 Heavy(5%)/Normal(25%)/Light(70%) 계정 선택, `.env`의 `JWT_SECRET`(서버의 `jwt.secret`과 같은 값)으로 HS256 JWT 발급 (`out/login/login.csv`: tier,email,member_id,accessToken) |
 | **채팅 조회용 계정/방 목록 생성 (보관)** | `load-test/data-gen/archive/chat_message_login.py` | [보관] JWT + 회원별 최근 방(recent_rooms)/나머지 방(other_rooms) 추출. archive k6 채팅 조회 스크립트용 |
 | **주변 회원 조회 API k6 시나리오 확인/수정** | `load-test/k6/GET_api_v1_members_local_seed.js` | `GET /api/v1/members/local/{seed}` 대상 폐쇄형(VU 고정) 부하. 핵심 지표 goodput(초당 200+ok+`GOOD_MS` 이내 응답 수). 요청마다 새 seed, login.csv 전체 랜덤 선택. 필터: 70% 없음 / 30% FILTER_PRESETS 5종 31가지 조합 균등 랜덤(`NO_FILTER_RATE`로 비율 조정). 각 프리셋은 슬로우쿼리 탐지 목적으로 넓은 값 범위 적용 (age 20~30대, goal 상위 3개, style 4개, experience 전범위-13%, body ±2σ) |
 | **채팅 조회 API k6 시나리오 확인/수정** | `load-test/k6/archive/GET_api_v1_chats_chatRoomId_messages.js` | `GET /api/v1/chats/{roomId}/messages` 대상 단계별 RPS, 스크롤(30%), SLO 임계치 설정 (보관용, 신규 스크립트는 `load-test/k6/`에 추가) |
-| **부하 테스트 실행 (k6 + 지표 추출)** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | 한 번 실행으로 사전 점검(Prometheus 수집 상태, Pinpoint 최근 기록, k6 서버 시각 차이) → 원격 k6 실행 → 결과 다운로드 → `metrics.py`로 같은 측정 시간대의 지표 추출까지 수행. 결과는 `out/metrics/<테스트 시각>/`에 모임. 점검에서 문제가 있으면 테스트를 시작하지 않음 (`-Script` 대상 스크립트, `-EnvArgs` k6 환경변수, `-Tag` 폴더 이름 태그, `-SkipMetrics` 점검·추출 없이 k6만) |
+| **부하 테스트 실행 (k6 + 지표 추출)** | `load-test/script/k6-script.ps1`<br>`load-test/.env` | 한 번 실행으로 서버 점검(k6·캐시·WAS 접속, WAS에서 Redis·DB 연결) → 로컬 도구 점검(Prometheus·Pinpoint·Grafana, 꺼져 있으면 켬) → `perf-re` 터널 연결 → WAS 컨테이너 재시작 → CPU 안정 대기(10% 미만 60초, 최대 5분) → 원격 k6 실행 → 결과 다운로드 → `metrics.py`로 같은 측정 시간대의 지표 추출까지 수행. 결과는 `out/metrics/<테스트 시각>/`에 모임. 준비 단계에서 문제가 있으면 테스트를 시작하지 않음 (`-Script` 대상 스크립트, `-EnvArgs` k6 환경변수, `-Tag` 폴더 이름 태그, `-CheckOnly` 재시작 없이 점검만, `-SkipMetrics` 준비·추출 없이 k6만) |
 | **부하 테스트 결과 AI 분석** | `docs/load-test/metrics-analysis/` | 부하 테스트 요청을 받았을 때의 실행 순서와 분석 규칙(`README.md`), 결과 폴더와 같은 이름의 `analysis-*.md`. 병목 추정과 근거, 사람 결정 기록 (git 포함) |
 | **테스트 결과/로그 확인** | `load-test/out/metrics/<테스트 시각>/k6.log`<br>`load-test/out/result/` | `k6.log`는 VU(RPS) 단계별 처리량·응답 시간·오류 요약표이며, `metrics.py --last-log`의 DB·Pinpoint·Prometheus 결과가 같은 폴더에 모임. `out/result/`에는 `sample-*.log`(요청/응답 JSON 샘플)만 받음. 2026-12-27 이전 샘플은 `sample_*.log` |
 | **지표 추출 전체 실행** | `load-test/script/metrics.py`<br>`load-test/metrics/` | 조회 구간을 한 번 정해 `metrics/*.py`의 `run(source, phases, out_dir)`에 넘겨 모두 실행 (모든 지표가 같은 구간 사용, 개별 실행 없음). 새 지표는 `run()`이 있는 파일을 `load-test/metrics/`에 넣으면 자동 포함되며, 결과는 `k6.log`가 있는 폴더(k6 로그를 쓰지 않으면 실행 시각으로 만든 `load-test/out/metrics/<YYYYMMDD_HHMMSS>/`)에 `<스크립트 이름>.md`로 모임 (git 제외). 측정이 없거나 조회에 실패한 지표는 이유만 적은 `.md`를 남김. 실행: load-test에서 `uv run python script/metrics.py` (최근 30분), 부하 테스트 직후에는 `--last-log` (최근 k6 로그의 단계별), 그 밖에 로그 경로나 `--from`/`--to` |
@@ -103,17 +103,24 @@ ssh -i load-test/.ssh/stress.pem -L 3308:<DB_URL>:3306 ubuntu@<BASE_IP> -N
 4. **인증 토큰 발급 및 k6 동기화**: `python load-test/data-gen/member_login.py`로 `login.csv` 생성.
 5. **터널 안전 회수**: 파이프라인 완료(또는 예외 발생) 시 기동했던 SSH 터널 프로세스를 안전하게 종료 (`--no-tunnel` 옵션으로 터널 생략 가능).
 
+### 3) NHN DB에 `load.py`로 적재할 때 주의점
+- **접속 대상**: `DB_PORT`를 지정하지 않으면 3308(NHN DB 터널)로 접속합니다. 로컬 DB에 넣을 때는 `DB_PORT=3307`을 지정합니다.
+- **`--no-wipe` 필수**: 빼면 적재할 테이블뿐 아니라 `perf`의 모든 테이블을 비웁니다. `data_gen_run.py`는 이 옵션 없이 `load.py`를 실행하므로 NHN DB의 모든 테이블을 비우고, CSV도 새로 만듭니다.
+- **결과 확인**: 테이블 적재가 실패해도 종료 코드는 0입니다. 테이블별 메시지에서 실패와 경고를 보고, 행 수를 CSV와 비교합니다. 경고가 있으면 값까지 비교합니다.
+- **연결 유지**: 끝날 때까지 PC와 터널이 켜져 있어야 합니다. 테이블 하나를 한 번에 커밋하므로, 끊기면 그 테이블은 처음부터 다시 넣습니다.
+
 ---
 
 ## 5. 데이터 시나리오
 
 - **원본:** `docs/load-test/scenario.md` (사람이 정의, AI 수정 금지). 컬럼 단위 생성 규칙은 `docs/load-test/schema.sql`.
 - **규모 예외:** `member_data.py`는 member 500만(활성 312.5만)으로 확대함.
-- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 테스트 목록은 전체 행 전제를 유지하므로 생략한 테이블이 필요한 항목은 로컬에 남은 이전 데이터로 조회되어 이번 생성 데이터의 결과가 아님. 7개 테이블만으로 확인할 수 있는 항목 중 알려진 불일치는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING 약 17.5%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
+- **생성 범위 (사용자 결정 2026-12-23):** 부하 테스트 대상이 주변 회원 조회 API라서 그 API가 읽는 7개 테이블만 생성함. 테스트 목록은 전체 행 전제를 유지하므로 생략한 테이블이 필요한 항목은 로컬에 남은 이전 데이터로 조회되어 이번 생성 데이터의 결과가 아님. 7개 테이블만으로 확인할 수 있는 항목 중 알려진 불일치는 T2-04(상한 초과 최근 요청을 PENDING으로 둬 PENDING이 목표 2%보다 높은 약 2.8%)와 T7-12(탈퇴 사유 마스터 미생성으로 사유 NULL)
+- **파트너 요청 만료 24시간 (사용자 결정 2026-12-27):** 시나리오가 7일로 잘못 정해져 있어 실제 코드에 맞춰 24시간으로 고침. CSV와 로컬 DB는 같은 날 24시간 기준으로 다시 만들었고, NHN DB도 같은 날 24시간 기준 데이터로 다시 적재함. 기준 시각이 2026-11-16이므로 새로 만들어도 남은 PENDING은 현재 시각으로는 모두 만료 대상임
 - **생략 테이블에서 오는 값 (사용자 결정 2026-12-23):** 원본이 없는 상태로 계산함. `member.score` 36, `chat_room.last_message_at` NULL, `member.member_withdraw_reason_id` NULL
 - **파트너 상한 50명의 의도 (사용자 확인 2026-12-20):** 서버 비즈니스 규칙이 아님(서버에는 상한 없음). 인기도 편중 때문에 한 회원에게 채팅방이 비현실적으로 몰리는 것을 막는 현실성 장치. 상한을 바꾸거나 없애자고 제안할 때 이 의도를 기준으로 판단
 - **사람 소유 문장:** `scenario.md` [규모 예외] 절의 "모든 테이블의 행을 본문대로 생성" 문장은 현재 생성 범위와 다르지만 사람이 고칠 부분이라 AI가 수정하지 않음
-- **결과 확인 (사용자 결정 2026-12-25):** CSV를 읽는 pytest는 모두 없애고 로컬 `perf`를 SQL로 조회해 확인함. `uv run python script/run_tests.py` (load-test에서). 감안하기로 정한 불일치를 새로 정하면 이 절에 기록
+- **결과 확인 (사용자 결정 2026-12-25):** CSV를 읽는 pytest는 모두 없애고 로컬 `perf`를 SQL로 조회해 확인함. `uv run python script/run_tests.py` (load-test에서). 데이터나 생성기를 바꾸면 전체 실행 → 결과 문서 검토 → 적절한지 판단까지 수행함 (절차: `docs/load-test/scenario-verification.md` 7단계). 감안하기로 정한 불일치를 새로 정하면 이 절에 기록
 - **로컬 적재:** `DB_PORT=3307`로 `load.py --truncate --no-wipe`. `--no-wipe`가 없으면 `perf` 스키마 전체를 비움. 로컬의 7개 생성 테이블은 이전 적재 때 보조 인덱스·FK를 뺀 상태이며, 저장해 둔 원래 구조는 `load-test/out/local-ddl/`에 있음
 - **검증:** 시나리오 일치 여부는 테스트 목록(`docs/load-test/scenario-tests.md`)의 ID별 SQL 조회 결과를 사람이 보고 판단. 생성 스크립트를 보고 시나리오 문서를 역으로 쓰거나 보완하지 않음. 절차는 `docs/load-test/scenario-verification.md`.
 
@@ -144,6 +151,6 @@ k6 스크립트는 `login.csv` 전체에서 랜덤 선택 → 이 비율이 부�
 ---
 
 ## 6. 파일을 열어보기 전 알아야 할 핵심 사항
-1. **WAS 컨테이너 재시작 필수**: 이전 테스트 후 잔여 메모리/GC 상태를 초기화하여 공정한 환경을 보장하기 위해 부하 테스트 전 WAS 컨테이너 재시작이 필요합니다.
+1. **WAS 컨테이너 재시작 필수**: 이전 테스트 후 잔여 메모리/GC 상태를 초기화하여 공정한 환경을 보장하기 위해 부하 테스트 전 WAS 컨테이너 재시작이 필요합니다. `k6-script.ps1`이 자동으로 합니다.
 2. **보안 주의 (`.gitignore`)**: `load-test/.env` 및 `load-test/.ssh/stress.pem` 파일은 서버 접속 비밀키이므로 커밋하거나 외부에 노출하지 마십시오.
 3. **독립된 Python 런타임**: 루트 Gradle 프로젝트와 독립된 Python >= 3.14 (`uv`) 환경을 사용합니다 (`load-test/pyproject.toml`).

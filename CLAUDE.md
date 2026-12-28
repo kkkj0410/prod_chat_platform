@@ -51,6 +51,7 @@
 필수 준수 사항:
 1. **테스트 내 엔티티 생성**: 엔티티는 반드시 **각 테스트 메서드 내부에서 직접 생성**해야 합니다. 엔티티 생성을 위한 private 헬퍼 함수 추출을 금지합니다.
 2. **엄격한 수정 범위 준수**: 요청받은 작업과 직접적으로 관련된 함수와 코드만 수정해야 합니다. **관련 없는 함수를 임의로 리팩토링하거나 수정하지 마십시오.**
+3. **코드 수정 후 테스트 실행 금지**: 코드를 바꾼 뒤 확인용으로 Gradle 테스트를 실행하지 않습니다. 사소한 작업에도 시간이 너무 오래 걸리기 때문이며, 사용자가 요청했을 때만 실행합니다. 실행하지 않았다면 보고에 테스트하지 않았다고 적습니다.
 
 ---
 
@@ -128,7 +129,8 @@
   - k6 스크립트의 환경변수·옵션·동작 방식이 변경되면 `docs/load-test/README.md`의 해당 행도 함께 갱신합니다.
 - **문서 목록**:
   - `docs/load-test/`: 부하 테스트(`load-test/`) 모듈 작업 가이드 및 파일 탐색 안내 (`docs/load-test/README.md`)
-  - `docs/load-test/trace-matrix-analysis/`: 시나리오 ↔ 테스트 추적 매트릭스의 AI 분석·사람 결정 기록 (`docs/load-test/trace-matrix-analysis/README.md`). **`trace_matrix.py`로 매트릭스를 만들면 같은 타임스탬프의 분석 파일 작성이 필수**
+  - `docs/load-test/trace-matrix-analysis/`: 시나리오 ↔ 테스트 추적 매트릭스의 AI 분석·사람 결정 기록 (`docs/load-test/trace-matrix-analysis/README.md`). **`scenario.md`나 `scenario-tests.md`를 바꾸면 `trace_matrix.py`를 실행해 둘이 일치하는지 확인하고, 매트릭스를 만들면 같은 타임스탬프의 분석 파일 작성이 필수** (절차: `docs/load-test/scenario-verification.md` 3절)
+  - `docs/load-test/scenario-verification.md`: 시나리오·테스트 목록·생성 데이터 검증 절차. **생성기, CSV, 적재된 데이터를 바꾸면 `run_tests.py` 전체 실행 → 결과 문서 검토 → 적절한지 판단·보고까지 필수** (7단계). 문제가 0건일 때만 NHN DB 적재 등 다음 작업으로 진행
   - `docs/load-test/metrics-analysis/`: 부하 테스트 결과의 AI 분석 기록 (`docs/load-test/metrics-analysis/README.md`). **사용자가 부하 테스트를 요청하면 이 README의 순서대로 실행하고, 결과 폴더와 같은 이름의 분석 파일까지 작성**
   - `docs/api/`: 부하 테스트 대상 API 상세 안내 (전체 API 목록 아님, `docs/api/README.md`)
   - `docs/diff/`: 개발자를 위한 일자별 변경 내역 및 작업 일지 가이드 (`docs/diff/README.md`)

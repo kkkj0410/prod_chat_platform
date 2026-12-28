@@ -23,13 +23,13 @@ FitBuddy 부하테스트용 합성 데이터 CSV 생성기: 주변 회원 조회
    1) 응답 유형(수락 35 / 거절 15 / 취소 5 / 무응답 45)을 먼저 뽑음
    2) 요청 시각: 무응답은 시나리오 분포(최근 7일 33 / 8~30일 37 / 31~90일 30) 그대로.
       응답한 요청은 '요청 후 응답 지연'이 NOW를 넘지 않아야 하므로 (요청 일, 지연) 결합분포를 IPF로 맞춰
-      요청 시각 분포와 지연 분포(1h 이내 30 / 1~24h 40 / 1~7일 30)를 둘 다 지킴. 시간대(§0)는 기각 샘플링으로 반영
+      요청 시각 분포와 지연 분포(1h 이내 30 / 1~24h 70)를 둘 다 지킴. 시간대(§0)는 기각 샘플링으로 반영
    3) 보내는 회원: 그 시각에 이미 가입한 활성 회원 중 로그정규(σ) 가중치로 선택
    4) 받는 회원: 거리 구간 배수(2km ×8 / 5km ×4 / 10km ×2 / 그 밖 ×1) × 인기도 pop_j 로 읍면동 → 회원을 뽑고,
       나이대·목적·스타일·경력·성별 배수와 '그 시각에 가입했는지'는 기각 샘플링으로 반영
    5) 제약: 수락 이후 그 쌍의 요청 없음, 같은 방향 PENDING 뒤 재요청 없음, 같은 방향 최대 3건, 양방향 동시 PENDING 없음
-   6) 파트너 상한 50명: 수락을 응답 시각 순으로 처리해 상한을 넘으면 7일 지난 요청은 EXPIRE, 최근 7일 요청은 PENDING
-      (보정 없음 → 최종 PENDING이 15%보다 높게 나옴, 사용자 결정 2026-12-23)
+   6) 파트너 상한 50명: 수락을 응답 시각 순으로 처리해 상한을 넘으면 24시간 지난 요청은 EXPIRE, 최근 24시간 요청은 PENDING
+      (보정 없음 → 최종 PENDING이 2%보다 높게 나옴, 사용자 결정 2026-12-23)
 
 ■ 부하 테스트 계정 등급 (member_login.py 가 email 로 등급을 읽음)
    활성 회원을 파트너 요청 수(보낸 + 받은) 순으로 heavy 5% / normal 25% / light 70% 로 나눠 email = {tier}{순위}@email.com.
@@ -76,7 +76,8 @@ URL_LEN = (100, 200)                             # §7 image.url
 REQ_PER_ACTIVE = 10                              # §2 활성 10만 ↔ 요청 100만
 RESP_P = [.35, .15, .05, .45]                    # §2 수락 / 거절 / 취소 / 무응답
 REQ_WIN, REQ_P = [(0, 7), (7, 30), (30, 90)], [.33, .37, .30]                    # §0 파트너 requested_at (일)
-DELAY_P = (.30, .40, .30)                        # §0 responded_at: ≤1h / 1~24h / 1~7일
+DELAY_P = (.30, .70)                             # §0 responded_at: ≤1h / 1~24h
+PARTNER_EXPIRE_H = 24                           # §0 만료 정책: 응답 없는 파트너 요청은 24시간 뒤 EXPIRE
 BAND_KM, BAND_MULT = [2, 5, 10], [8, 4, 2, 1]    # §2 거리 배수
 AFF = dict(age_same=2.0, age_adj=1.5, goal=1.5, style=1.3, exp=1.2, gender=2.0)  # §2
 POP_ZIPF_S = 0.8                                 # §2 수신 Zipf(s≈0.8) + 상한 clamp
@@ -332,8 +333,8 @@ def request_times(n: int, resp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
     days = np.arange(D_DAYS)
     tk = np.where(days < 7, REQ_P[0] / 7, np.where(days < 30, REQ_P[1] / 23, REQ_P[2] / 60))
-    hours = np.arange(7 * 24)
-    tj = np.where(hours == 0, DELAY_P[0], np.where(hours < 24, DELAY_P[1] / 23, DELAY_P[2] / 144))
+    hours = np.arange(24)
+    tj = np.where(hours == 0, DELAY_P[0], DELAY_P[1] / 23)
     F = np.clip(((days[:, None] + 1) * 24 - (hours[None, :] + 0.5)) / 24, 0, 1)   # 일 k 안에서 지연 j가 가능한 비율
     u, v = np.ones(D_DAYS), np.ones(len(hours))
     for _ in range(2000):
@@ -422,7 +423,7 @@ def build_requests(M: dict, A: dict) -> dict:
     keep &= rcv >= 0
     print(f"  요청 후보 {R:,} / 가입 시각·수신자 조건으로 제외 {int((~keep).sum()):,}")
     snd, rcv, t, delay, resp = snd[keep], rcv[keep], t[keep], delay[keep], resp[keep]
-    pending = (resp == 3) & (NOW - t <= 7 * DAY)
+    pending = (resp == 3) & (NOW - t <= PARTNER_EXPIRE_H * HOUR)
 
     # 제약 1: 수락 이후 같은 쌍(양방향) 요청 없음
     pair = np.minimum(snd, rcv).astype(np.int64) * n_act + np.maximum(snd, rcv)
@@ -458,7 +459,7 @@ def build_requests(M: dict, A: dict) -> dict:
             ok_acc[i] = True
     status[acc[ok_acc]] = 3
     over = acc[~ok_acc]
-    recent = NOW - t[over] <= 7 * DAY
+    recent = NOW - t[over] <= PARTNER_EXPIRE_H * HOUR
     status[over] = np.where(recent, 0, 4)
     delay[over] = -1
     delay[(status == 0) | (status == 4)] = -1                           # 응답 시각은 수락·거절·취소만
@@ -470,7 +471,7 @@ def build_requests(M: dict, A: dict) -> dict:
     drop2 = np.union1d(drop2, both.loc[(both["t"] == both["t_r"]) & (both["a"] > both["b"]), "i"].to_numpy())
     keep = np.ones(len(t), bool); keep[drop2] = False
     print(f"  제약으로 제거: 쌍 제약 {n_pair_drop:,}건 / 양방향 PENDING {len(drop2):,}건 | "
-          f"상한 초과 수락 {len(over):,}건 (7일 이내 → PENDING {int(recent.sum()):,})")
+          f"상한 초과 수락 {len(over):,}건 (24시간 이내 → PENDING {int(recent.sum()):,})")
     snd, rcv, t, delay, status = snd[keep], rcv[keep], t[keep], delay[keep], status[keep]
 
     o = np.argsort(t, kind="stable")                                   # id는 요청 시각 순
@@ -484,7 +485,7 @@ def emit_requests(P: dict) -> None:
     cont = np.array(CONTENT, dtype=object)
     n = len(P["t"])
     responded = np.where(P["delay"] >= 0, P["t"] + P["delay"], -1)
-    updated = np.where(responded >= 0, responded, np.where(P["status"] == 4, P["t"] + 7 * DAY, P["t"]))
+    updated = np.where(responded >= 0, responded, np.where(P["status"] == 4, P["t"] + PARTNER_EXPIRE_H * HOUR, P["t"]))
 
     def df(lo, hi):
         return pd.DataFrame(dict(
