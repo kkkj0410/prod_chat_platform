@@ -139,6 +139,7 @@
   - `docs/diff/`: 개발자를 위한 일자별 변경 내역 및 작업 일지 가이드 (`docs/diff/README.md`)
   - `docs/diff/worklog/`: 일자별 데일리 작업 일지 보관 디렉터리 (`docs/diff/worklog/README.md`)
   - `docs/stash/`: 보류한 작업의 원인·측정값·보류 이유 기록 (`docs/stash/<YYYYMMDD_HHMM>/README.md`)
+  - `docs/workbook/`: 그날 작업에서 꼭 알아야 할 것(파일 역할 우선)을 문제로 풀어 보는 문제집 (`docs/workbook/README.md`). **사용자가 문제를 달라고 하면 이 README의 기준대로 작성·채점**
 - **개발자를 위한 일자별 작업 내역 기록 (`docs/diff/worklog/YYYY-MM-DD.md`)**:
   - **목적 및 독자**: 동료 개발자(사람)가 오늘 어떤 작업을 왜 했는지 빠르게 훑어보기 위한 간결한 데일리 작업 일지입니다.
   - **작성 원칙**:
