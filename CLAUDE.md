@@ -108,7 +108,7 @@
   - IDE에서 Q클래스를 인식하지 못하면 `.\gradlew compileKotlin`을 실행하십시오.
 - **Git 브랜치 및 커밋 규칙**:
   - 브랜치 흐름: `perf/*` -> `perf/master`(배포)
-  - 커밋 메시지 프리픽스: `[feat]`, `[fix]`, `[docs]`, `[refactor]`, `[test]`, `[chore]`, `[perf]`.
+  - 커밋 메시지와 PR 제목 프리픽스: `feat: `, `fix: `, `docs: `, `refactor: `, `test: `, `chore: `, `perf: ` (예: `feat: 시나리오 수정`). `[feat]`처럼 대괄호로 쓰지 않고, 콜론 앞은 붙이고 뒤는 한 칸 띄웁니다.
 - **PR 작성 규칙 (사용자가 PR을 올려 달라고 했을 때)**:
   1. 대상 브랜치는 위 흐름을 따르고(`perf/*` -> `perf/master`), 커밋하지 않은 변경이 있으면 먼저 알리고 포함할지 묻습니다. 같은 브랜치의 열린 PR이 있으면 새로 만들지 않고 알립니다.
   2. 본문은 `docs/pull_request_template.md` 양식으로 쓰고, 주 자료는 **이 PR에서 추가된 작업 일지**입니다 (`git diff origin/<대상>...HEAD -- docs/diff/worklog`).
