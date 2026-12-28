@@ -14,7 +14,7 @@
 3. **준비 단계에서 멈추면** 이유를 그대로 보고하고 멈춥니다. `-SkipMetrics`로 우회하는 일은 사용자가 요청할 때만 합니다.
    - 부하 테스트 요청에는 부하 테스트 WAS의 `backend-perf` 컨테이너 재시작이 포함됩니다. 꺼진 NHN 서버나 DB는 켜지 않고 알립니다.
    - CPU가 안정되지 않거나 `/health`가 응답하지 않으면 `docs/stash/`의 스케줄러 메모리 부족 문서를 먼저 확인합니다.
-4. **결과 읽기**: `k6.log` → `prometheus_metrics.md` → `db_metrics.md` → `pinpoint_metrics.md`. 시간에 따른 변화가 필요할 때만 `.csv`를 봅니다.
+4. **결과 읽기**: `k6.log` → `prometheus_metrics.md` → `db_metrics.md` → `pinpoint_metrics.md` → `slow_query.md`. 시간에 따른 변화가 필요할 때만 `.csv`를 봅니다.
 5. **분석 문서 작성** 후, 결론과 문서 경로를 사용자에게 보고합니다.
 
 지표가 비어 있으면 원인을 해결한 뒤 `uv run python script/metrics.py out/metrics/<테스트 시각>/k6.log`로 지표만 다시 뽑습니다.
@@ -28,6 +28,7 @@
   - 요청 수, 오류, p95는 `k6.log`가 기준입니다. 서버에 닿지 못한 요청은 Pinpoint와 Prometheus에 없습니다.
   - Pinpoint 순위는 **가장 느린 50건**의 결과라 전체 요청의 평균이 아닙니다.
   - DB 지표는 1분 간격이라 짧게 치솟은 부하를 놓칠 수 있고, 어떤 쿼리가 원인인지는 알려 주지 않습니다.
+  - `slow_query.md`의 실행 계획은 부하가 끝난 뒤 쿼리 1개를 한 번 실행한 결과입니다. 값(지역, 시작 회원 ID)과 캐시에 따라 단계별 비중이 크게 달라지므로, 한 번의 결과로 원인을 단정하지 않습니다.
 
 ## 분석 문서 구성
 1. **결론**: 최대 goodput과 그때의 VU, 한계가 온 단계, 가장 의심되는 원인을 3줄 안팎으로

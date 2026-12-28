@@ -47,6 +47,7 @@
 | **DB 서버 지표 추출 (CPU·메모리·디스크)** | `load-test/metrics/db_metrics.py`<br>`load-test/out/metrics/<실행 시각>/db_metrics.md`, `.csv` | NHN RDS API에서 지표 11종을 받아 k6 결과 로그의 단계별 측정 구간마다 평균/최대 표(`.md`)와 1분 단위 원본(`.csv`)을 만듦 (git 제외). `.env`에 `NHN_RDS_APPKEY`, `NHN_DB_INSTANCE_ID` 필요. 조회 전용인 v2.0 API를 쓰므로 Access Key·Secret은 넣지 않음. 지표가 1분 간격이라 k6는 `MEASURE_S=300` 이상 권장. |
 | **WAS·k6 서버 지표 추출 (Prometheus)** | `load-test/metrics/prometheus_metrics.py`<br>`load-test/out/metrics/<실행 시각>/prometheus_metrics.md`, `.csv` | Prometheus(`localhost:9090`, 보관 15일)에서 WAS 서버(CPU 사용처, 네트워크 등)·JVM(힙, GC, 스레드)·웹 요청(Tomcat, 처리 시간, 오류)·DB 커넥션(HikariCP)·k6 서버 지표 36종을 구간별 평균/최대로 정리. 지표를 추가하려면 파일 상단 `SECTIONS`에 조회식을 넣음 |
 | **느린 요청 분석 (Pinpoint)** | `load-test/metrics/pinpoint_metrics.py`<br>`load-test/out/metrics/<실행 시각>/pinpoint_metrics.md` | Pinpoint 웹(`localhost:8079`)의 비공식 API(2.5.4 확인)로 측정 구간마다 가장 느린 50건의 호출 상세를 받아 메서드·SQL별 자체 시간 순위와 가장 느린 3건(토글에 전체 호출 트리)을 `.md`로 정리 (git 제외). 요청 수·p95는 k6 결과를 기준으로 할 것. |
+| **느린 쿼리 분석 (EXPLAIN)** | `load-test/metrics/slow_query.py`<br>`load-test/out/metrics/<실행 시각>/slow_query.md` | 측정 구간에 최대 1초(`long_query_time`) 이상 걸린 SELECT 중 총 실행 시간이 가장 긴 1개를 `performance_schema`에서 골라, 실행 통계·실제 값이 든 쿼리·`EXPLAIN`·`EXPLAIN ANALYZE` 결과를 `.md`로 정리 (git 제외). WAS를 거치는 SSH 터널을 직접 열고 닫으며, 읽기 전용으로 접속해 쿼리를 한 번 실행함(최대 60초). 통계는 DB 시작 이후 누적값이고, 1,024바이트를 넘어 잘린 쿼리는 제외 |
 | **인프라 및 모니터링 환경 확인** | `load-test/guide/readme.md` | 서버/DB 기동, Grafana(3000), Pinpoint(8079) 터널링 절차 |
 
 ---
