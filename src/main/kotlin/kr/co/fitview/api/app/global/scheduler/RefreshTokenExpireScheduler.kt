@@ -4,11 +4,13 @@ import kr.co.fitview.api.app.domain.auth.service.RefreshTokenQueryService
 import kr.co.fitview.api.app.domain.auth.service.RefreshTokenService
 import kr.co.fitview.api.app.domain.fcm.service.FcmTokenService
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
+import org.springframework.context.annotation.Profile
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
+@Profile("!perf")
 class RefreshTokenExpireScheduler(
     private val refreshTokenQueryService: RefreshTokenQueryService,
     private val refreshTokenService : RefreshTokenService,

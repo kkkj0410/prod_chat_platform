@@ -1,6 +1,6 @@
 # [보류] 파트너 요청 만료 스케줄러의 메모리 부족 (OutOfMemoryError)
 
-- **상태:** 보류 (2026-12-27). 2026-12-28에 `@Profile("local", "test")`로 스케줄러를 임시 비활성화함. `perf`뿐 아니라 `prod`에서도 실행되지 않으므로, 운영에 반영하기 전에 근본 원인을 고치고 되돌려야 함
+- **상태:** 보류 (2026-12-27). 2026-12-28에 `@Profile("!perf")`로 부하 테스트 서버에서만 비활성화함. 운영에서는 그대로 실행되므로 근본 원인은 고쳐야 함. 다른 스케줄러의 문제점은 [20261228_1036](../20261228_1036/README.md)
 - **대상:** `WorkoutPartnerRequestExpireScheduler` → `WorkoutPartnerRequestService.modifyAllWorkoutPartnerRequestExpire`
 
 ## 문제

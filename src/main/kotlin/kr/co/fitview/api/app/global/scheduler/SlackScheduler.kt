@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional
 import kotlin.math.roundToInt
 
 @Component
-@Profile("local", "test")
+@Profile("!perf")
 class SlackScheduler(
     private val activeMemberStatQueryService : ActiveMemberStatQueryService,
     private val apiStatQueryService : ApiStatQueryService,

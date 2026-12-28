@@ -5,11 +5,13 @@ import kr.co.fitview.api.app.domain.chat.service.ChatNoticeMessageService
 import kr.co.fitview.api.app.domain.workout.dto.response.WorkoutRequestUpdateResponse
 import kr.co.fitview.api.app.domain.workout.service.WorkoutRequestService
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
+import org.springframework.context.annotation.Profile
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
+@Profile("!perf")
 class WorkoutRequestExpireScheduler(
     private val workoutRequestService : WorkoutRequestService,
     private val chatNoticeMessageService: ChatNoticeMessageService,
