@@ -83,7 +83,7 @@
 | T2-06 | §2 제약 | 같은 쌍(from, to)에 PENDING·ACCEPT 활성 요청 최대 1건 | 불변식 |
 | T2-07 | §2 제약 | 같은 쌍의 재요청(REJECT/CANCEL/EXPIRE 이후) 최대 2회 → 쌍당 요청 최대 3건 | 불변식 |
 | T2-08 | §2 제약 | 반대 방향 동시 PENDING 없음 | 불변식 |
-| T2-09 | §2 제약 | content 비율 TOGETHER 25 / LIGHT 25 / BURN 15 / ONE_MORE_SET 15 / CHALLENGE 10 / SEAT 10 | 비율 |
+| T2-09 | §2 제약 | content 비율 TOGETHER 25 / LIGHT 25 / BURN 15 / ONE_MORE_SET 15 / CHALLENGE 10 / SWEAT 10 | 비율 |
 | T2-10 | §0 상한 | 회원당 활성 파트너(workout_partner) ≤ 50 | 불변식 |
 | T2-12 | §2 파생 | workout_partner 건수 = ACCEPT 요청 건수, member_one_id < member_two_id | 불변식 |
 | T2-13 | §2 파생 | workout_partner (one, two) 중복 없음 | 불변식 |

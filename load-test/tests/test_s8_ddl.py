@@ -106,7 +106,7 @@ ENUMS = {                                                              # schema.
     "member_image": {"type": "PROFILE WORKOUT"},
     "fcm_token": {"status": "ACTIVE INVALID REVOKED", "platform": "ANDROID IOS"},
     "refresh_token": {"status": "ACTIVE REVOKED EXPIRED"},
-    "workout_partner_request": {"status": "PENDING REJECT CANCEL ACCEPT EXPIRE", "content": "BURN ONE_MORE_SET SEAT TOGETHER CHALLENGE LIGHT"},
+    "workout_partner_request": {"status": "PENDING REJECT CANCEL ACCEPT EXPIRE", "content": "BURN ONE_MORE_SET SWEAT TOGETHER CHALLENGE LIGHT"},
     "chat_room": {"type": "PRIVATE OPEN"},
     "chat_message": {"type": "TEXT WORKOUT_REQUEST NOTICE"},
     "workout_request": {"status": WORKOUT_STATUS},
