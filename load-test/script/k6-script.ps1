@@ -4,7 +4,8 @@
 #   결과: out\metrics\<테스트 시각>\ (k6.log와 지표), out\result\sample-<테스트 시각>.log
 #
 # 사용 예)
-#   .\k6-script.ps1 -EnvArgs MEASURE_S=300                          # 기본 스크립트(주변 회원 조회). DB 지표가 1분 간격이라 300초 권장
+#   .\k6-script.ps1                                                 # 기본 스크립트(주변 회원 조회), 단계당 2분 측정
+#   .\k6-script.ps1 -EnvArgs MEASURE_S=300                          # DB 서버 지표(1분 간격)를 자세히 볼 때만
 #   .\k6-script.ps1 -EnvArgs "LEVELS=10,50","MEASURE_S=60" -Tag short   # 환경변수 여러 개 + 폴더/파일명 태그
 #   .\k6-script.ps1 -EnvArgs "LEVELS=10","MEASURE_S=30" -SkipMetrics    # 사전 점검과 지표 추출 없이 k6만
 #   .\k6-script.ps1 -CheckOnly                                      # 점검만 (WAS 재시작과 k6 실행 안 함)
@@ -253,6 +254,7 @@ mkdir -p result
 ts=__TS__
 k6 run \
   -e LOGIN_CSV=/home/ubuntu/k6/login/login.csv \
+  -e BASE_URL=http://__BASE_IP__ \
   __EXTRA_ENV__ \
   -e RESULT_FILE=result/result-$ts.log \
   --log-output="file=./result/sample-$ts.log" \
@@ -260,7 +262,7 @@ k6 run \
   script.js
 '@ -replace "`r", ""
 $extraEnv = ($EnvArgs | ForEach-Object { "-e $_" }) -join " "
-$remoteCmd = $remoteCmd.Replace('__EXTRA_ENV__', $extraEnv).Replace('__TS__', $ts)
+$remoteCmd = $remoteCmd.Replace('__BASE_IP__', $envVars['BASE_IP']).Replace('__EXTRA_ENV__', $extraEnv).Replace('__TS__', $ts)
 
 ssh -t -i $key $host_ $remoteCmd
 

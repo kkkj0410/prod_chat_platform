@@ -117,7 +117,7 @@ WHERE a.status = 'PENDING' AND b.status = 'PENDING' AND a.from_member_id < a.to_
 
 CONTENT = value_ratio("workout_partner_request", "content", [
     (value, f"{percent}%", [value]) for value, percent in (
-        ("TOGETHER", 25), ("LIGHT", 25), ("BURN", 15), ("ONE_MORE_SET", 15), ("CHALLENGE", 10), ("SEAT", 10))], "요청 메시지")
+        ("TOGETHER", 25), ("LIGHT", 25), ("BURN", 15), ("ONE_MORE_SET", 15), ("CHALLENGE", 10), ("SWEAT", 10))], "요청 메시지")
 
 
 # ═════════════════════════════ T2-10 ~ T2-16 파트너와 채팅방 ═════════════════════════════

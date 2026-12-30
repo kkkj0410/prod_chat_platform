@@ -144,19 +144,23 @@ class MemberQueryService(
         val findAddress = addressQueryService.findAddressEntityFrom(memberId)
         val boundingBox = createBoundingBox(findAddress!!, condition.radiusKm)
 
+        // 요청한 페이지까지만 조회한다. 항상 같은 시작점부터 회원 ID순으로 읽으므로 페이지끼리 겹치지 않는다
+        val fetchSize = (condition.page.coerceAtLeast(1).toLong() * condition.size)
+            .coerceAtMost(maxSize.toLong())
+            .toInt()
+
         val findMembers = memberRepository.findMemberWithinLocal(
             memberId = memberId,
             randomMemberId = randomMemberId,
             boundingBox = boundingBox,
             condition = condition,
-            maxSize = maxSize
+            maxSize = fetchSize
         )
-        val shuffledMembers = randomCustom.shuffled(seed, findMembers).toMutableList()
+        val members = findMembers.toMutableList()
+        val findMemberIds = findMembers.map{it.memberId}
 
-        if(findMembers.size < maxSize){
-            val remainSize = maxSize - findMembers.size
-
-            val findMemberIds = findMembers.map{it.memberId}
+        if(findMembers.size < fetchSize){
+            val remainSize = fetchSize - findMembers.size
 
             val findSeoulMembers = memberRepository.findMemberWithinSeoulByNotMemberIds(
                 meMemberId = memberId,
@@ -164,12 +168,13 @@ class MemberQueryService(
                 memberIds = findMemberIds
             )
 
-            val shuffledSeoulMembers = randomCustom.shuffled(seed, findSeoulMembers)
-
-            shuffledMembers.addAll(shuffledSeoulMembers)
+            members.addAll(findSeoulMembers)
         }
 
-        val memberPage = createProfilePage(condition, shuffledMembers)
+        // 요청한 수보다 적게 조회되면 더 보여 줄 회원이 없으므로 실제 인원이 전체 개수다
+        val totalSize = if (members.size < fetchSize) members.size else maxSize
+
+        val memberPage = createProfilePage(condition, members, findMemberIds.toSet(), seed, totalSize)
         val otherMemberIds = memberPage.content.map { it.memberId }
 
         val findWorkoutPartnerRequests = workoutPartnerRequestQueryService.findActiveRequests(
@@ -366,19 +371,26 @@ class MemberQueryService(
 
     private fun createProfilePage(
         condition: MemberLocalCondition,
-        shuffledMembers: List<MemberLocalResponse>
+        members: List<MemberLocalResponse>,
+        localMemberIds: Set<Long>,
+        seed: Long,
+        totalSize: Int
     ): PageImpl<MemberLocalResponse> {
 
         val page = (condition.page).coerceAtLeast(1)
         val size = condition.size
 
         val fromIndex = (page - 1) * size
-        val toIndex = (fromIndex + size).coerceAtMost(shuffledMembers.size)
+        val toIndex = (fromIndex + size).coerceAtMost(members.size)
 
-        val pageContent = if (fromIndex >= shuffledMembers.size) emptyList()
-        else shuffledMembers.subList(fromIndex, toIndex)
+        val pageMembers = if (fromIndex >= members.size) emptyList()
+        else members.subList(fromIndex, toIndex)
 
-        return PageImpl(pageContent, PageRequest.of(page - 1, size), shuffledMembers.size.toLong())
+        // 페이지 안에서만 섞고, 인근 회원을 서울 추가 회원보다 앞에 둔다
+        val (localMembers, seoulMembers) = pageMembers.partition { it.memberId in localMemberIds }
+        val pageContent = randomCustom.shuffled(seed, localMembers) + randomCustom.shuffled(seed, seoulMembers)
+
+        return PageImpl(pageContent, PageRequest.of(page - 1, size), totalSize.toLong())
     }
 
     private fun createRandomMemberId(memberId: Long, seed: Long): Long {

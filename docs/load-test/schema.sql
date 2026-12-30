@@ -285,13 +285,13 @@ CREATE TABLE `review_category` (
 
 CREATE TABLE `workout_partner_request` (
     `workout_partner_request_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT,
-    `from_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 요청자',
+    `from_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 요청자. INDEX(from_member_id, to_member_id)',
     `to_member_id`    bigint    NOT NULL    DEFAULT AUTO_INCREMENT    COMMENT '운동 파트너 받는자',
     `created_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP,
     `updated_at`    datetime    NOT NULL    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `status`    varchar(50)    NOT NULL    COMMENT 'PENDING, REJECT, CANCEL, ACCEPT, EXPIRE - 대기, 거절, 취소, 수락, 만료',
     `requested_at`    datetime    NOT NULL    COMMENT '운동 파트너 신청일',
-    `content`    varchar(100)    NOT NULL    COMMENT '운동 요청 메시지 BURN(불태워요), ONE_MORE_SET(한세트더), SEAT(땀터진다), TOGETHER(함께해요), CHALLENGE(도전해요), LIGHT(가볍게요)',
+    `content`    varchar(100)    NOT NULL    COMMENT '운동 요청 메시지 BURN(불태워요), ONE_MORE_SET(한세트더), SWEAT(땀터진다), TOGETHER(함께해요), CHALLENGE(도전해요), LIGHT(가볍게요)',
     `responded_at`    datetime    NULL    COMMENT 'requested_at 이후에, 본인 or 상대방이 해당 운동 요청 상태를 변경 시킬 시, 해당 시간을 기록'
 );
 

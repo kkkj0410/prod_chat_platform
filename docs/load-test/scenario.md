@@ -115,7 +115,7 @@
 - REJECT/CANCEL/EXPIRE 이후 재요청은 쌍당 최대 2회입니다. `[T2-07]`
 - 반대 방향 동시 PENDING은 금지합니다. `[T2-08]`
 - ACCEPT는 `workout_partner`의 `UNIQUE(one, two, _active_check)`를 지켜야 합니다. `[T2-13]`
-- `content` 6종은 TOGETHER 25 / LIGHT 25 / BURN 15 / ONE_MORE_SET 15 / CHALLENGE 10 / SEAT 10 그대로입니다. `[T2-09]`
+- `content` 6종은 TOGETHER 25 / LIGHT 25 / BURN 15 / ONE_MORE_SET 15 / CHALLENGE 10 / SWEAT 10 그대로입니다. `[T2-09]`
 
 **파생**
 

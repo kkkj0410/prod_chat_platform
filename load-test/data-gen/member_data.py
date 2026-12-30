@@ -81,7 +81,7 @@ PARTNER_EXPIRE_H = 24                           # §0 만료 정책: 응답 없�
 BAND_KM, BAND_MULT = [2, 5, 10], [8, 4, 2, 1]    # §2 거리 배수
 AFF = dict(age_same=2.0, age_adj=1.5, goal=1.5, style=1.3, exp=1.2, gender=2.0)  # §2
 POP_ZIPF_S = 0.8                                 # §2 수신 Zipf(s≈0.8) + 상한 clamp
-CONTENT, CONTENT_P = ["TOGETHER", "LIGHT", "BURN", "ONE_MORE_SET", "CHALLENGE", "SEAT"], [.25, .25, .15, .15, .10, .10]
+CONTENT, CONTENT_P = ["TOGETHER", "LIGHT", "BURN", "ONE_MORE_SET", "CHALLENGE", "SWEAT"], [.25, .25, .15, .15, .10, .10]
 PARTNER_CAP = 50                                 # §0
 TIER_RATIO = [("heavy", .05), ("normal", .25), ("light", .70)]
 
