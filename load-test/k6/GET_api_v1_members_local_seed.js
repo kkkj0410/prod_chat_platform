@@ -19,18 +19,22 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 //   레벨마다 [워밍업(측정 제외) → 측정 → 쿨다운]
 //
 // 사용자 선택: login.csv 전체 배열에서 랜덤 선택 (heavy/normal/light 비율 자동 반영)
-// seed: 요청마다 새 seed 생성 (실제 사용 패턴 반영 — 화면 진입 시마다 seed 변경)
+// seed: 1페이지를 요청할 때마다 새 seed 생성 (화면 진입 시마다 seed 변경)
+// 페이지: 정상 응답이고 hasNext가 true면 NEXT_PAGE_RATE 확률로 같은 회원·seed·필터의 다음 페이지를 요청한다
+//   기본 0.3이면 요청 비율은 1페이지 70%, 2페이지 21%, 3페이지 6.3%, 4페이지 이상 2.7%
+//   실패하면 다음 페이지로 가지 않으므로, 오류가 많은 레벨은 1페이지 비율이 더 높아진다
 //
 // 실행 예시
 //   k6 run GET_api_v1_members_local_seed.js
 //   k6 run -e LEVELS=10,50,100 -e MEASURE_S=60 GET_api_v1_members_local_seed.js
 //   k6 run -e BASE_URL=http://localhost:8080 GET_api_v1_members_local_seed.js
 //   k6 run -e NO_FILTER_RATE=0.8 GET_api_v1_members_local_seed.js
+//   k6 run -e NEXT_PAGE_RATE=0 GET_api_v1_members_local_seed.js        # 1페이지만
 //   샘플 로그: k6 run --log-output=file=sample.log --log-format=json ...
 //   샘플 로그 끄기: -e SAMPLE_PER_VU=0 -e SAMPLE_RATE=0
 //
 // 필터 분배 (NO_FILTER_RATE 기본 0.7):
-//   70% → 필터 없음 (radiusKm=5, size=10, page=1 기본값만 적용)
+//   70% → 필터 없음 (radiusKm=5, size=10 기본값만 적용)
 //   30% → FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(31가지) 중 균등 랜덤 선택
 // =====================================================================
 const BASE_URL = __ENV.BASE_URL || 'http://133.186.152.116';
@@ -41,6 +45,7 @@ const TIMEOUT = __ENV.TIMEOUT || '3s';
 // ---- 시나리오 설정 ----
 const PAGE_SIZE = parseInt(__ENV.SIZE || '10');
 const RADIUS_KM = parseInt(__ENV.RADIUS_KM || '5');
+const NEXT_PAGE_RATE = parseFloat(__ENV.NEXT_PAGE_RATE || '0.3'); // 다음 페이지로 넘어갈 확률 (0 = 1페이지만)
 const THINK_MS = parseInt(__ENV.THINK_MS || '0'); // 요청 사이 대기 (0 = 응답 즉시 다음 요청)
 
 // ---- 필터 ----
@@ -102,6 +107,7 @@ const levelOffsets = {}; // 레벨별 시작 오프셋(초)
 let startAt = 0;
 
 const COUNTERS = ['good_responses', 'slow_responses', 'completed_responses'];
+const PAGE_GROUPS = ['1', '2', '3', '4plus']; // 페이지별 집계 묶음 (page 태그 값)
 const ERR_COUNTERS = ['err_timeout', 'err_conn_refused', 'err_conn_reset', 'err_eof', 'err_5xx', 'err_4xx', 'err_other'];
 
 LEVELS.forEach((vus) => {
@@ -128,6 +134,13 @@ LEVELS.forEach((vus) => {
     ];
     COUNTERS.concat(ERR_COUNTERS).forEach((n) => {
         thresholds[`${n}${m}`] = ['count>=0'];
+    });
+    PAGE_GROUPS.forEach((g) => {
+        const pm = `{scenario:${name},phase:measure,page:${g}}`;
+        thresholds[`http_req_duration${pm}`] = ['p(95)>=0'];
+        thresholds[`http_reqs${pm}`] = ['count>=0'];
+        thresholds[`http_req_failed${pm}`] = ['rate>=0'];
+        thresholds[`good_responses${pm}`] = ['count>=0'];
     });
 });
 
@@ -195,6 +208,10 @@ function currentPhase() {
     return 'drain';
 }
 
+function pageGroup(page) {
+    return page >= 4 ? '4plus' : String(page);
+}
+
 function generateSeed() {
     // Long 범위 및 JS 정수 정밀도(2^53) 이내: epoch(ms) * 1000 + 난수
     return Date.now() * 1000 + Math.floor(Math.random() * 1000);
@@ -240,11 +257,11 @@ function callApi(user, seed, page, phase, filterQS) {
     const qs = [`page=${page}`, `size=${PAGE_SIZE}`, `radiusKm=${RADIUS_KM}`].concat(filterQS).join('&');
     const url = `${BASE_URL}/api/v1/members/local/${seed}?${qs}`;
     const sc = exec.scenario.name;
-    const tags = { scenario: sc, phase };
+    const tags = { scenario: sc, phase, page: pageGroup(page) };
 
     const res = http.get(url, {
         headers: { Authorization: `Bearer ${user.token}` },
-        tags: { name: 'GET /api/v1/members/local/{seed}', phase },
+        tags: { name: 'GET /api/v1/members/local/{seed}', phase, page: tags.page },
         timeout: TIMEOUT,
     });
 
@@ -285,16 +302,22 @@ function think() {
 }
 
 // =====================================================================
-// 1 iteration: 전체 users에서 랜덤 선택, 새 seed로 page=1 호출
-//   - login.csv의 heavy/normal/light 비율이 그대로 반영됨
-//   - 화면 진입 시마다 seed가 바뀌는 실제 사용 패턴 반영
+// 1 iteration: 화면 진입 1번. 전체 users에서 랜덤 선택, 새 seed로 1페이지부터 호출
+//   - login.csv의 heavy/normal/light 비율이 화면 진입 횟수에 그대로 반영됨
+//   - 정상 응답이고 hasNext가 true일 때만 NEXT_PAGE_RATE 확률로 다음 페이지 호출
 // =====================================================================
 export default function () {
-    const phase = currentPhase();
-    if (phase === 'drain') return;
     const user = users[Math.floor(Math.random() * users.length)];
-    callApi(user, generateSeed(), 1, phase, pickFilterQS());
-    think();
+    const seed = generateSeed();
+    const filterQS = pickFilterQS();
+
+    for (let page = 1; ; page++) {
+        const phase = currentPhase();
+        if (phase === 'drain') return;
+        const { ok, hasNext } = callApi(user, seed, page, phase, filterQS);
+        think();
+        if (!ok || !hasNext || Math.random() >= NEXT_PAGE_RATE) return;
+    }
 }
 
 // =====================================================================
@@ -423,6 +446,30 @@ export function handleSummary(data) {
         };
     });
 
+    // 페이지별 결과 (요청이 없는 묶음은 제외)
+    const pageLines = [];
+    ranLevels.forEach((vus) => {
+        const base = { scenario: `vus_${vus}`, phase: 'measure' };
+        const total = val(findMetric(data, 'http_reqs', base), 'count') || 0;
+        PAGE_GROUPS.forEach((g) => {
+            const tags = Object.assign({ page: g }, base);
+            const count = val(findMetric(data, 'http_reqs', tags), 'count') || 0;
+            if (count === 0) return;
+            const dur = findMetric(data, 'http_req_duration', tags);
+            pageLines.push([
+                vus,
+                g === '4plus' ? '4+' : g,
+                count,
+                pct(count / total, 1),
+                val(findMetric(data, 'good_responses', tags), 'count') || 0,
+                fmt(val(dur, 'avg'), 1),
+                fmt(val(dur, 'med'), 1),
+                fmt(val(dur, 'p(95)'), 1),
+                pct(val(findMetric(data, 'http_req_failed', tags), 'rate')),
+            ].join(' | '));
+        });
+    });
+
     // peak goodput / 정체 구간
     const doneLevels = ranLevels.filter((vus) => goodputOf[vus] !== undefined);
     let peakVus = null;
@@ -450,12 +497,16 @@ export function handleSummary(data) {
     const lines = rows.map((r) => Object.values(r).join(' | '));
     const table = [
         '=========== RESULT BY VUS (measure phase only, closed model) ===========',
-        `base_url=${BASE_URL}  no_filter_rate=${NO_FILTER_RATE}  filter_combos=${FILTER_COMBOS.length}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}`,
+        `base_url=${BASE_URL}  no_filter_rate=${NO_FILTER_RATE}  filter_combos=${FILTER_COMBOS.length}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}  next_page_rate=${NEXT_PAGE_RATE}`,
         `users=${users.length}  think=${THINK_MS}ms  timeout=${TIMEOUT}`,
         `warmup=${WARMUP_S}s  measure=${MEASURE_S}s  cooldown=${COOLDOWN_S}s`,
         `goodput = (HTTP 200 && code=ok && duration<=${GOOD_MS}ms) responses / ${MEASURE_S}s`,
         header,
         ...lines,
+        '',
+        'by page (measure phase only)',
+        'vus | page | requests | share% | good | avg(ms) | p50(ms) | p95(ms) | http_err%',
+        ...pageLines,
         '',
         `levels planned=${LEVELS.length} (${LEVELS.join(',')})  executed=${ranLevels.length}`,
         `peak_goodput : ${peakVus === null ? 'N/A' : fmt(goodputOf[peakVus], 1) + '/s at ' + peakVus + ' VUs'}`,
