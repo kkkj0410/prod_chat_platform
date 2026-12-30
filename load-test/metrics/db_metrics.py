@@ -13,7 +13,7 @@ NHN Cloud RDS for MySQL의 DB 서버 지표(CPU, 메모리, 디스크 등)를 �
 
 실행: script/metrics.py가 조회 구간을 정해 run()을 부른다 (직접 실행하지 않음)
 
-주의: 지표가 1분 간격이라 측정 구간이 120초면 값이 2개뿐이다. k6를 MEASURE_S=300 이상으로 실행할 것
+주의: 지표가 1분 간격이라 기본 측정 시간(120초)에서는 단계마다 값이 2개 정도라 참고만 한다. 자세히 볼 때만 k6를 MEASURE_S=300으로 실행한다
 """
 import csv
 import os
