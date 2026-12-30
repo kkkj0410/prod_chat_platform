@@ -123,6 +123,8 @@ class MemberRepositoryImpl(
                 memberImage.type.eq(MemberImageType.PROFILE),
                 memberImage.deletedAt.isNull,
             )
+            // member.id나 address의 회원 ID로 정렬하면 MySQL이 서울 회원을 모두 읽고 정렬한다. member_image 인덱스 순서를 그대로 쓰도록 사진의 회원 ID로 정렬한다
+            .orderBy(memberImage.member.id.asc())
             .limit(size.toLong())
             .fetch()
     }
@@ -178,6 +180,8 @@ class MemberRepositoryImpl(
                 inWorkoutStyle(condition.workoutStyle),
                 betweenWorkoutExperience(condition.minWorkoutExperience, condition.maxWorkoutExperience),
             )
+            // member.id로 정렬하면 MySQL이 조건에 맞는 회원을 모두 읽고 정렬한다. address 인덱스 순서를 그대로 쓰도록 address의 회원 ID로 정렬한다
+            .orderBy(address.member.id.asc())
             .limit(size + 1L)
             .fetch()
 
