@@ -12,7 +12,7 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 //   good     : HTTP 200 && body.code == "ok" && 응답시간 <= GOOD_MS
 //   slow     : 정상 응답이지만 응답시간 > GOOD_MS (완료는 됐으나 기준 초과)
 //   completed: HTTP 응답을 받은 모든 요청 (타임아웃/연결실패 제외)
-//   goodput/s = good / MEASURE_S
+//   goodput/s = good / 실제로 잰 시간 (끝까지 실행된 레벨은 MEASURE_S, 중단된 레벨은 중단될 때까지의 시간)
 //
 // 부하 방식: VU 레벨마다 constant-vus scenario를 순차 실행.
 //   VU는 응답을 받아야 다음 요청을 보내므로, goodput은 서버가 낸 결과값이다.
@@ -25,19 +25,21 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 //   실패하면 다음 페이지로 가지 않으므로, 오류가 많은 레벨은 1페이지 비율이 더 높아진다
 //
 // 실행 예시
-//   k6 run GET_api_v1_members_local_seed.js
+//   k6 run -e BASE_URL=http://localhost:8080 GET_api_v1_members_local_seed.js   (BASE_URL은 필수, 아래 예시에서는 생략)
 //   k6 run -e LEVELS=10,50,100 -e MEASURE_S=60 GET_api_v1_members_local_seed.js
-//   k6 run -e BASE_URL=http://localhost:8080 GET_api_v1_members_local_seed.js
 //   k6 run -e NO_FILTER_RATE=0.8 GET_api_v1_members_local_seed.js
 //   k6 run -e NEXT_PAGE_RATE=0 GET_api_v1_members_local_seed.js        # 1페이지만
 //   샘플 로그: k6 run --log-output=file=sample.log --log-format=json ...
 //   샘플 로그 끄기: -e SAMPLE_PER_VU=0 -e SAMPLE_RATE=0
 //
-// 필터 분배 (NO_FILTER_RATE 기본 0.7):
+// 필터 분배 (화면 진입 기준. NO_FILTER_RATE 기본 0.7, NARROW_FILTER_RATE 기본 0.1):
 //   70% → 필터 없음 (radiusKm=5, size=10 기본값만 적용)
-//   30% → FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(31가지) 중 균등 랜덤 선택
+//   20% → 넓은 필터: FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(31가지) 중 균등 랜덤 선택
+//   10% → 좁은 필터: 운동 목표 1개 + 운동 스타일 1개 (42가지) 중 균등 랜덤 선택
+//         통과하는 회원이 적어 300명을 채우려고 많은 회원을 확인하는 느린 경우를 재기 위함
 // =====================================================================
-const BASE_URL = __ENV.BASE_URL || 'http://133.186.152.116';
+const BASE_URL = __ENV.BASE_URL; // 서버 주소는 저장소에 적지 않는다. k6-script.ps1이 .env의 BASE_IP로 만들어 넘긴다
+if (!BASE_URL) throw new Error('BASE_URL이 필요합니다. 예) k6 run -e BASE_URL=http://localhost:8080 <스크립트>');
 const LOGIN_CSV = __ENV.LOGIN_CSV || '../out/login/login.csv'; // 이 스크립트 기준 상대경로
 const RESULT_FILE = __ENV.RESULT_FILE || ''; // 비우면 result-members-local-{mode}-YYYYMMDD_HHmmss.log 자동 생성
 const TIMEOUT = __ENV.TIMEOUT || '3s';
@@ -62,7 +64,8 @@ const FILTER_PRESETS = {
     // 신체 남(174±6σ)·여(161±5σ) 각 ±2σ 수준
     body: ['minHeight=155', 'maxHeight=190', 'minWeight=45', 'maxWeight=100'],
 };
-const NO_FILTER_RATE = parseFloat(__ENV.NO_FILTER_RATE || '0.7'); // 필터 없는 요청 비율 (기본 70%)
+const NO_FILTER_RATE = parseFloat(__ENV.NO_FILTER_RATE || '0.7'); // 필터 없는 비율 (기본 70%)
+const NARROW_FILTER_RATE = parseFloat(__ENV.NARROW_FILTER_RATE || '0.1'); // 좁은 필터 비율 (기본 10%). 나머지는 넓은 필터
 
 // FILTER_PRESETS 5종의 비어있지 않은 모든 부분집합(2^5 - 1 = 31가지) 미리 생성
 const FILTER_KEYS = Object.keys(FILTER_PRESETS);
@@ -73,9 +76,22 @@ for (let mask = 1; mask < (1 << FILTER_KEYS.length); mask++) {
     FILTER_COMBOS.push(qs);
 }
 
-function pickFilterQS() {
-    if (Math.random() < NO_FILTER_RATE) return [];
-    return FILTER_COMBOS[Math.floor(Math.random() * FILTER_COMBOS.length)];
+// 좁은 필터에 쓰는 값: API의 enum 전체
+const NARROW_GOALS = ['WEIGHT_LOSS', 'STRENGTH_GAIN', 'ENDURANCE', 'BODY_CORRECTION', 'STRESS_RELIEF', 'PERFORMANCE_GOAL', 'HEALTH_MAINTENANCE'];
+const NARROW_STYLES = ['CARDIO', 'STRENGTH', 'TENSION', 'BALANCE', 'PERFORMANCE', 'PARTNER'];
+
+function pickRandom(list) {
+    return list[Math.floor(Math.random() * list.length)];
+}
+
+// 반환: { type: none | wide | narrow, qs }
+function pickFilter() {
+    const r = Math.random();
+    if (r < NO_FILTER_RATE) return { type: 'none', qs: [] };
+    if (r < NO_FILTER_RATE + NARROW_FILTER_RATE) {
+        return { type: 'narrow', qs: [`workoutGoal=${pickRandom(NARROW_GOALS)}`, `workoutStyle=${pickRandom(NARROW_STYLES)}`] };
+    }
+    return { type: 'wide', qs: pickRandom(FILTER_COMBOS) };
 }
 
 // ---- VU 레벨 ----
@@ -108,6 +124,7 @@ let startAt = 0;
 
 const COUNTERS = ['good_responses', 'slow_responses', 'completed_responses'];
 const PAGE_GROUPS = ['1', '2', '3', '4plus']; // 페이지별 집계 묶음 (page 태그 값)
+const FILTER_TYPES = ['none', 'wide', 'narrow']; // 필터별 집계 묶음 (filter 태그 값)
 const ERR_COUNTERS = ['err_timeout', 'err_conn_refused', 'err_conn_reset', 'err_eof', 'err_5xx', 'err_4xx', 'err_other'];
 
 LEVELS.forEach((vus) => {
@@ -135,8 +152,8 @@ LEVELS.forEach((vus) => {
     COUNTERS.concat(ERR_COUNTERS).forEach((n) => {
         thresholds[`${n}${m}`] = ['count>=0'];
     });
-    PAGE_GROUPS.forEach((g) => {
-        const pm = `{scenario:${name},phase:measure,page:${g}}`;
+    PAGE_GROUPS.map((g) => `page:${g}`).concat(FILTER_TYPES.map((f) => `filter:${f}`)).forEach((tag) => {
+        const pm = `{scenario:${name},phase:measure,${tag}}`;
         thresholds[`http_req_duration${pm}`] = ['p(95)>=0'];
         thresholds[`http_reqs${pm}`] = ['count>=0'];
         thresholds[`http_req_failed${pm}`] = ['rate>=0'];
@@ -253,15 +270,15 @@ function logSample(info) {
 }
 
 // 요청 1건 수행 + 지표 집계. 반환: { ok, hasNext }
-function callApi(user, seed, page, phase, filterQS) {
-    const qs = [`page=${page}`, `size=${PAGE_SIZE}`, `radiusKm=${RADIUS_KM}`].concat(filterQS).join('&');
+function callApi(user, seed, page, phase, filter) {
+    const qs = [`page=${page}`, `size=${PAGE_SIZE}`, `radiusKm=${RADIUS_KM}`].concat(filter.qs).join('&');
     const url = `${BASE_URL}/api/v1/members/local/${seed}?${qs}`;
     const sc = exec.scenario.name;
-    const tags = { scenario: sc, phase, page: pageGroup(page) };
+    const tags = { scenario: sc, phase, page: pageGroup(page), filter: filter.type };
 
     const res = http.get(url, {
         headers: { Authorization: `Bearer ${user.token}` },
-        tags: { name: 'GET /api/v1/members/local/{seed}', phase, page: tags.page },
+        tags: { name: 'GET /api/v1/members/local/{seed}', phase, page: tags.page, filter: tags.filter },
         timeout: TIMEOUT,
     });
 
@@ -309,12 +326,12 @@ function think() {
 export default function () {
     const user = users[Math.floor(Math.random() * users.length)];
     const seed = generateSeed();
-    const filterQS = pickFilterQS();
+    const filter = pickFilter();
 
     for (let page = 1; ; page++) {
         const phase = currentPhase();
         if (phase === 'drain') return;
-        const { ok, hasNext } = callApi(user, seed, page, phase, filterQS);
+        const { ok, hasNext } = callApi(user, seed, page, phase, filter);
         think();
         if (!ok || !hasNext || Math.random() >= NEXT_PAGE_RATE) return;
     }
@@ -391,6 +408,11 @@ export function handleSummary(data) {
         if (runMs < measureEnd) return 'ABORTED (partial)';
         return 'COMPLETE';
     };
+    // 실제로 측정한 시간(초). 워밍업 중에 중단되면 0
+    const measuredS = (vus) => {
+        const s = runMs / 1000 - levelOffsets[vus] - WARMUP_S;
+        return Math.min(Math.max(s, 0), MEASURE_S);
+    };
     // 실행된 레벨만 표에 출력 — 자동 중단된 뒤의 레벨은 제외
     const ranLevels = LEVELS.filter((vus) => statusOf(vus) !== 'NOT RUN');
     const ranSet = new Set(ranLevels.map((vus) => `vus_${vus}`));
@@ -417,14 +439,16 @@ export function handleSummary(data) {
         const slow = cnt('slow_responses');
         const completed = cnt('completed_responses');
         const status = statusOf(vus);
-        const goodput = good / MEASURE_S;
+        const measured = measuredS(vus);
+        const perSec = (n) => (measured > 0 ? n / measured : null);
+        const goodput = perSec(good);
         if (status === 'COMPLETE') goodputOf[vus] = goodput;
 
         return {
             vus,
             status: status === 'COMPLETE' ? 'OK' : 'ABORTED',
             goodput_per_s: fmt(goodput, 1),
-            completed_per_s: fmt(completed / MEASURE_S, 1),
+            completed_per_s: fmt(perSec(completed), 1),
             good,
             slow_over_good_ms: slow,
             good_pct: completed > 0 ? fmt((good / completed) * 100, 2) : 'N/A',
@@ -443,32 +467,36 @@ export function handleSummary(data) {
             err_5xx: cnt('err_5xx'),
             err_4xx: cnt('err_4xx'),
             err_other: cnt('err_other'),
+            measured_s: fmt(measured, 1),
         };
     });
 
-    // 페이지별 결과 (요청이 없는 묶음은 제외)
-    const pageLines = [];
-    ranLevels.forEach((vus) => {
-        const base = { scenario: `vus_${vus}`, phase: 'measure' };
-        const total = val(findMetric(data, 'http_reqs', base), 'count') || 0;
-        PAGE_GROUPS.forEach((g) => {
-            const tags = Object.assign({ page: g }, base);
-            const count = val(findMetric(data, 'http_reqs', tags), 'count') || 0;
-            if (count === 0) return;
-            const dur = findMetric(data, 'http_req_duration', tags);
-            pageLines.push([
-                vus,
-                g === '4plus' ? '4+' : g,
-                count,
-                pct(count / total, 1),
-                val(findMetric(data, 'good_responses', tags), 'count') || 0,
-                fmt(val(dur, 'avg'), 1),
-                fmt(val(dur, 'med'), 1),
-                fmt(val(dur, 'p(95)'), 1),
-                pct(val(findMetric(data, 'http_req_failed', tags), 'rate')),
-            ].join(' | '));
+    // 페이지별, 필터별 결과 (요청이 없는 묶음은 제외)
+    const groupLines = (tagName, groups) => {
+        const out = [];
+        ranLevels.forEach((vus) => {
+            const base = { scenario: `vus_${vus}`, phase: 'measure' };
+            const total = val(findMetric(data, 'http_reqs', base), 'count') || 0;
+            groups.forEach((g) => {
+                const tags = Object.assign({ [tagName]: g }, base);
+                const count = val(findMetric(data, 'http_reqs', tags), 'count') || 0;
+                if (count === 0) return;
+                const dur = findMetric(data, 'http_req_duration', tags);
+                out.push([
+                    vus,
+                    g === '4plus' ? '4+' : g,
+                    count,
+                    pct(count / total, 1),
+                    val(findMetric(data, 'good_responses', tags), 'count') || 0,
+                    fmt(val(dur, 'avg'), 1),
+                    fmt(val(dur, 'med'), 1),
+                    fmt(val(dur, 'p(95)'), 1),
+                    pct(val(findMetric(data, 'http_req_failed', tags), 'rate')),
+                ].join(' | '));
+            });
         });
-    });
+        return out;
+    };
 
     // peak goodput / 정체 구간
     const doneLevels = ranLevels.filter((vus) => goodputOf[vus] !== undefined);
@@ -491,22 +519,26 @@ export function handleSummary(data) {
     const header = [
         'vus', 'status', 'goodput/s', 'completed/s', 'good', `slow(>${GOOD_MS}ms)`, 'good%', 'requests',
         'avg(ms)', 'p50(ms)', 'p95(ms)', 'p99(ms)', 'max(ms)', 'http_err%', 'biz_err%',
-        'err_timeout', 'err_refused', 'err_reset', 'err_eof', 'err_5xx', 'err_4xx', 'err_other',
+        'err_timeout', 'err_refused', 'err_reset', 'err_eof', 'err_5xx', 'err_4xx', 'err_other', 'measured(s)',
     ].join(' | ');
 
     const lines = rows.map((r) => Object.values(r).join(' | '));
     const table = [
         '=========== RESULT BY VUS (measure phase only, closed model) ===========',
-        `base_url=${BASE_URL}  no_filter_rate=${NO_FILTER_RATE}  filter_combos=${FILTER_COMBOS.length}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}  next_page_rate=${NEXT_PAGE_RATE}`,
+        `base_url=${BASE_URL}  no_filter_rate=${NO_FILTER_RATE}  narrow_filter_rate=${NARROW_FILTER_RATE}  wide_filter_combos=${FILTER_COMBOS.length}  size=${PAGE_SIZE}  radiusKm=${RADIUS_KM}  next_page_rate=${NEXT_PAGE_RATE}`,
         `users=${users.length}  think=${THINK_MS}ms  timeout=${TIMEOUT}`,
         `warmup=${WARMUP_S}s  measure=${MEASURE_S}s  cooldown=${COOLDOWN_S}s`,
-        `goodput = (HTTP 200 && code=ok && duration<=${GOOD_MS}ms) responses / ${MEASURE_S}s`,
+        `goodput = (HTTP 200 && code=ok && duration<=${GOOD_MS}ms) responses / measured(s)`,
         header,
         ...lines,
         '',
         'by page (measure phase only)',
         'vus | page | requests | share% | good | avg(ms) | p50(ms) | p95(ms) | http_err%',
-        ...pageLines,
+        ...groupLines('page', PAGE_GROUPS),
+        '',
+        'by filter (measure phase only)',
+        'vus | filter | requests | share% | good | avg(ms) | p50(ms) | p95(ms) | http_err%',
+        ...groupLines('filter', FILTER_TYPES),
         '',
         `levels planned=${LEVELS.length} (${LEVELS.join(',')})  executed=${ranLevels.length}`,
         `peak_goodput : ${peakVus === null ? 'N/A' : fmt(goodputOf[peakVus], 1) + '/s at ' + peakVus + ' VUs'}`,

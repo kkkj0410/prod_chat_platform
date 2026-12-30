@@ -14,7 +14,8 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 //   요청/응답 샘플 로그: k6 run --log-output=file=sample.log --log-format=raw script.js
 //   샘플 로그 끄기:      k6 run -e SAMPLE_PER_VU=0 -e SAMPLE_RATE=0 script.js
 // =====================================================================
-const BASE_URL = __ENV.BASE_URL || 'http://133.186.152.116';
+const BASE_URL = __ENV.BASE_URL; // 서버 주소는 저장소에 적지 않는다. k6-script.ps1이 .env의 BASE_IP로 만들어 넘긴다
+if (!BASE_URL) throw new Error('BASE_URL이 필요합니다. 예) k6 run -e BASE_URL=http://localhost:8080 <스크립트>');
 const LOGIN_CSV = __ENV.LOGIN_CSV || '../out/login/login.csv'; // script.js 기준 상대경로
 const PAGE_SIZE = parseInt(__ENV.SIZE || '10');
 const RESULT_FILE = __ENV.RESULT_FILE || ''; // 비우면 result-YYYYMMDD_HHmmss.log 로 자동 생성 (시각 = 테스트 종료 시각)

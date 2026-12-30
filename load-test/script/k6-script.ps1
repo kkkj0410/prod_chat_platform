@@ -254,6 +254,7 @@ mkdir -p result
 ts=__TS__
 k6 run \
   -e LOGIN_CSV=/home/ubuntu/k6/login/login.csv \
+  -e BASE_URL=http://__BASE_IP__ \
   __EXTRA_ENV__ \
   -e RESULT_FILE=result/result-$ts.log \
   --log-output="file=./result/sample-$ts.log" \
@@ -261,7 +262,7 @@ k6 run \
   script.js
 '@ -replace "`r", ""
 $extraEnv = ($EnvArgs | ForEach-Object { "-e $_" }) -join " "
-$remoteCmd = $remoteCmd.Replace('__EXTRA_ENV__', $extraEnv).Replace('__TS__', $ts)
+$remoteCmd = $remoteCmd.Replace('__BASE_IP__', $envVars['BASE_IP']).Replace('__EXTRA_ENV__', $extraEnv).Replace('__TS__', $ts)
 
 ssh -t -i $key $host_ $remoteCmd
 
