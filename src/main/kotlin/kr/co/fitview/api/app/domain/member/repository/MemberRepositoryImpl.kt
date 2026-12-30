@@ -123,8 +123,8 @@ class MemberRepositoryImpl(
                 memberImage.type.eq(MemberImageType.PROFILE),
                 memberImage.deletedAt.isNull,
             )
-            // member.id나 address의 회원 ID로 정렬하면 MySQL이 서울 회원을 모두 읽고 정렬한다. member_image 인덱스 순서를 그대로 쓰도록 사진의 회원 ID로 정렬한다
-            .orderBy(memberImage.member.id.asc())
+            // 의도적으로 orderBy를 쓰지 않는다. MySQL이 먼저 읽는 테이블과 정렬 기준이 어긋나면 서울 회원을 모두 읽고 정렬해 매우 느려진다
+            // 정렬이 없어도 인덱스를 따라 회원 ID 순서로 읽는다 (docs/diff/worklog/2026-12-30.md)
             .limit(size.toLong())
             .fetch()
     }
@@ -181,7 +181,8 @@ class MemberRepositoryImpl(
                 betweenWorkoutExperience(condition.minWorkoutExperience, condition.maxWorkoutExperience),
             )
             // member.id로 정렬하면 MySQL이 조건에 맞는 회원을 모두 읽고 정렬한다. address 인덱스 순서를 그대로 쓰도록 address의 회원 ID로 정렬한다
-            .orderBy(address.member.id.asc())
+            // member.id를 바로 쓰면 QueryDSL이 정렬용으로 member를 left join하므로 fk()로 외래 키 컬럼을 그대로 쓴다
+            .orderBy(Expressions.numberTemplate(Long::class.javaObjectType, "fk({0})", address.member).asc())
             .limit(size + 1L)
             .fetch()
 
