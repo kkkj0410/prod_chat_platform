@@ -182,11 +182,17 @@ class MemberQueryService(
             otherMemberIds = otherMemberIds
         )
 
-        val findChatRooms = chatRoomQueryService.findChatRoomFrom(memberId, otherMemberIds)
-
         val requestMap = findWorkoutPartnerRequests.associateBy { request ->
             if (request.getFromMemberId() == memberId) request.getToMemberId() else request.getFromMemberId()
         }
+
+        // 채팅방 ID는 요청이 수락된 상대에게만 응답하므로 그 상대만 조회한다. 없으면 쿼리를 실행하지 않는다
+        val acceptedMemberIds = requestMap
+            .filterValues { it.status == WorkoutPartnerRequestStatus.ACCEPT }
+            .keys
+            .toList()
+
+        val findChatRooms = chatRoomQueryService.findChatRoomFrom(memberId, acceptedMemberIds)
 
         val chatRoomMap = findChatRooms.associate {
             it.otherMemberId to it.chatRoomId

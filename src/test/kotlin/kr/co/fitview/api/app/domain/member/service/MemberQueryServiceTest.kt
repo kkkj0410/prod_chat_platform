@@ -39,6 +39,7 @@ import kr.co.fitview.api.app.global.time.Time
 import kr.co.fitview.api.app.global.util.TestDataFactory
 import org.assertj.core.api.Assertions.*
 import org.assertj.core.api.ThrowingConsumer
+import org.hibernate.SessionFactory
 import org.hibernate.proxy.HibernateProxy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -1194,6 +1195,94 @@ class MemberQueryServiceTest @Autowired constructor(
                     null
                 ),
             )
+    }
+
+    @DisplayName("인근 회원 조회 시, 운동 파트너 요청이 수락된 상대가 없으면 채팅방을 조회하지 않는다.")
+    @Test
+    fun findRandomMemberWithinLocalWithoutAcceptedRequest() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val pendingMember = Member(
+            email = "email1",
+            password = "password1",
+            role = Role.USER,
+        )
+        memberRepository.save(pendingMember)
+        val signupRequest = TestDataFactory.oAuth2SignupRequest(
+            nickname = "nickname1",
+            address = AddressCreateServiceRequest(
+                siDo = AddressSiDo.SEOUL,
+                siGunGu = "siGunGu",
+                eupMyeonDong = "eupMyeonDong",
+                lat = 50.0,
+                lng = 50.0,
+                fullAddress = "fullAddress"
+            )
+        )
+        oAuth2Service.signup(signupRequest, pendingMember.id!!)
+
+        val pendingRequest = WorkoutPartnerRequest(
+            fromMember = baseMember,
+            toMember = pendingMember,
+            status = WorkoutPartnerRequestStatus.PENDING,
+            requestedAt = time.nowLocalDateTime,
+            content = WorkoutPartnerRequestContent.BURN,
+        )
+        workoutPartnerRequestRepository.save(pendingRequest)
+
+        // 채팅방이 있어도 요청이 수락된 상태가 아니면 조회하지 않아야 한다
+        val chatRoom = ChatRoom(type = ChatRoomType.PRIVATE)
+        chatRoomRepository.save(chatRoom)
+        chatParticipantRepository.save(ChatParticipant(chatRoom = chatRoom, member = baseMember))
+        chatParticipantRepository.save(ChatParticipant(chatRoom = chatRoom, member = pendingMember))
+
+        val condition = MemberLocalCondition(
+            size = 10,
+            page = 1
+        )
+
+        val statistics = em.entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+        val wasEnabled = statistics.isStatisticsEnabled
+        statistics.isStatisticsEnabled = true
+        statistics.clear()
+
+        // when
+        val response = try {
+            memberQueryService.findRandomMemberWithinLocal(baseMember.id!!, condition, 123L, 100)
+        } finally {
+            statistics.isStatisticsEnabled = wasEnabled
+        }
+
+        // then
+        assertThat(response)
+            .extracting(
+                "memberId",
+                "lastWorkoutPartnerRequest.status",
+                "lastWorkoutPartnerRequest.chatRoomId",
+            )
+            .containsExactly(
+                tuple(pendingMember.id!!, WorkoutPartnerRequestStatus.PENDING, null)
+            )
+
+        val executedQueries = statistics.queries.toList()
+        assertThat(executedQueries).anyMatch { it.contains("WorkoutPartnerRequest") } // 쿼리가 실제로 기록되는지 확인
+        assertThat(executedQueries).noneMatch { it.contains("ChatRoom") }
     }
 
     @DisplayName("인근 회원 조회 시, seed 기반의 랜덤 셔플링을 해서 조회한다.")
