@@ -36,8 +36,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.given
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.SliceImpl
 import org.springframework.http.MediaType
@@ -529,14 +527,14 @@ class MemberControllerDocsTest : RestDocsSupport() {
             )
         )
 
-        val mockPage: Page<MemberLocalResponse> = PageImpl(
+        val mockSlice = SliceImpl(
             mockMembers,
             PageRequest.of(1, 3),
-            10L
+            true
         )
 
         given(memberQueryService.findRandomMemberWithinLocal(any(), any(), any(), any()))
-            .willReturn(mockPage)
+            .willReturn(mockSlice)
 
         // when & then
         mockMvc.perform(
@@ -639,7 +637,15 @@ class MemberControllerDocsTest : RestDocsSupport() {
                             .optional()
                             .description("운동 파트너 요청이 ACCEPT + 채팅방 존재 상태일 경우 생성된 채팅방 ID (PENDING 상태에서는 null)"),
 
-                        *RestDocsPagination.paginationByPage()
+                        // 이 API만 전체 개수를 세지 않고 0으로 응답하므로 두 값의 설명을 바꾼다
+                        *RestDocsPagination.paginationByPage().onEach {
+                            when (it.path) {
+                                "data.pagination.totalElements" ->
+                                    it.description("사용하지 않는 값. 전체 개수를 세지 않으며 항상 0")
+                                "data.pagination.totalPages" ->
+                                    it.description("사용하지 않는 값. 항상 0. 다음 페이지가 있는지는 hasNext로 판단")
+                            }
+                        }
                     )
                 )
             )

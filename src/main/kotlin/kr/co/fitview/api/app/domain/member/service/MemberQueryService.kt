@@ -22,10 +22,9 @@ import kr.co.fitview.api.app.global.exception.error.global.GlobalErrorCode
 import kr.co.fitview.api.app.global.exception.error.member.MemberErrorCode
 import kr.co.fitview.api.app.global.random.RandomCustom
 import kr.co.fitview.api.app.global.redis.service.RedisService
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Slice
+import org.springframework.data.domain.SliceImpl
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
@@ -137,7 +136,7 @@ class MemberQueryService(
         condition: MemberLocalCondition,
         seed: Long,
         maxSize : Int
-    ): Page<MemberLocalResponse> {
+    ): Slice<MemberLocalResponse> {
 
         val randomMemberId: Long = createRandomMemberId(memberId, seed)
 
@@ -145,7 +144,9 @@ class MemberQueryService(
         val boundingBox = createBoundingBox(findAddress!!, condition.radiusKm)
 
         // 요청한 페이지까지만 조회한다. 항상 같은 시작점부터 회원 ID순으로 읽으므로 페이지끼리 겹치지 않는다
-        val fetchSize = (condition.page.coerceAtLeast(1).toLong() * condition.size)
+        // 다음 페이지가 있는지 확인하려고 1명 더 조회한다. 단, 최대 인원(maxSize)을 넘기지 않는다
+        val requestedSize = condition.page.coerceAtLeast(1).toLong() * condition.size
+        val fetchSize = (requestedSize + 1)
             .coerceAtMost(maxSize.toLong())
             .toInt()
 
@@ -171,10 +172,9 @@ class MemberQueryService(
             members.addAll(findSeoulMembers)
         }
 
-        // 요청한 수보다 적게 조회되면 더 보여 줄 회원이 없으므로 실제 인원이 전체 개수다
-        val totalSize = if (members.size < fetchSize) members.size else maxSize
+        val hasNext = members.size > requestedSize
 
-        val memberPage = createProfilePage(condition, members, findMemberIds.toSet(), seed, totalSize)
+        val memberPage = createProfilePage(condition, members, findMemberIds.toSet(), seed, hasNext)
         val otherMemberIds = memberPage.content.map { it.memberId }
 
         val findWorkoutPartnerRequests = workoutPartnerRequestQueryService.findActiveRequests(
@@ -380,8 +380,8 @@ class MemberQueryService(
         members: List<MemberLocalResponse>,
         localMemberIds: Set<Long>,
         seed: Long,
-        totalSize: Int
-    ): PageImpl<MemberLocalResponse> {
+        hasNext: Boolean
+    ): Slice<MemberLocalResponse> {
 
         val page = (condition.page).coerceAtLeast(1)
         val size = condition.size
@@ -396,7 +396,7 @@ class MemberQueryService(
         val (localMembers, seoulMembers) = pageMembers.partition { it.memberId in localMemberIds }
         val pageContent = randomCustom.shuffled(seed, localMembers) + randomCustom.shuffled(seed, seoulMembers)
 
-        return PageImpl(pageContent, PageRequest.of(page - 1, size), totalSize.toLong())
+        return SliceImpl(pageContent, PageRequest.of(page - 1, size), hasNext)
     }
 
     private fun createRandomMemberId(memberId: Long, seed: Long): Long {

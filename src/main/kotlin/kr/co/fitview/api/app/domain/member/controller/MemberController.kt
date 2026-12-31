@@ -120,15 +120,19 @@ class MemberController(
             )
         )
 
-        val response = memberQueryService.findRandomMemberWithinLocal(
+        val memberSlice = memberQueryService.findRandomMemberWithinLocal(
             memberId = securityUtil.getMemberId(),
             condition = condition,
             seed = seed,
             maxSize = 300
         )
 
+        val response = ApiResponse.successWithPagination(memberSlice)
 
-        return ResponseEntity.ok(ApiResponse.successWithPagination(response))
+        // 전체 개수는 세지 않는다. 앱이 받는 응답 구조를 유지하려고 0을 넣으며, 다음 페이지가 있는지는 hasNext로 판단한다
+        val pagination = response.data.pagination.copy(totalElements = 0, totalPages = 0)
+
+        return ResponseEntity.ok(response.copy(data = response.data.copy(pagination = pagination)))
     }
 
     @GetMapping("/{memberId}")
