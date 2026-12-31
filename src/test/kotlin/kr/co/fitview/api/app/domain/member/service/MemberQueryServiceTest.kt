@@ -1647,9 +1647,85 @@ class MemberQueryServiceTest @Autowired constructor(
             .containsExactlyElementsOf(shuffledMembers.map { it.id })
     }
 
-    @DisplayName("인근 회원 조회 시, 같은 seed의 페이지끼리는 회원이 겹치지 않고 같은 페이지는 항상 같은 결과를 조회한다.")
+    @DisplayName("인근 회원 조회 시, 같은 seed의 페이지끼리는 회원이 겹치지 않는다.")
     @Test
     fun findRandomMemberWithinLocalPaging() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val memberIds = (1..5).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                workoutExperience = MemberWorkoutExperience.JUST_STARTED,
+                workoutStyle = MemberWorkoutStyle.STRENGTH,
+                workoutGoal = MemberWorkoutGoal.HEALTH_MAINTENANCE,
+                profileImageUrl = "profileImageUrl$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        // 세 번째 회원부터 조회하므로 순서는 3, 4, 5, 1, 2번째 회원이다
+        given(redisClient.get(any()))
+            .willReturn(memberIds[2].toString())
+
+        val seed = 123L
+
+        // when
+        val page1 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
+        )
+        val page2 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10), seed, 100
+        )
+        val page3 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 3, size = 2, radiusKm = 10), seed, 100
+        )
+
+        // then
+        assertThat(page1.content.map { it.memberId })
+            .containsExactlyElementsOf(randomCustom.shuffled(seed, listOf(memberIds[2], memberIds[3])))
+        assertThat(page2.content.map { it.memberId })
+            .containsExactlyElementsOf(randomCustom.shuffled(seed, listOf(memberIds[4], memberIds[0])))
+        assertThat(page3.content.map { it.memberId })
+            .containsExactly(memberIds[1])
+
+        assertThat(page1.totalElements).isEqualTo(100)
+        assertThat(page3.totalElements).isEqualTo(5)
+    }
+
+    @DisplayName("인근 회원 조회 시, 같은 seed의 같은 페이지는 항상 같은 결과를 조회한다.")
+    @Test
+    fun findRandomMemberWithinLocalSamePage() {
         // given
         val baseMember = Member(
             email = "email",
@@ -1707,25 +1783,11 @@ class MemberQueryServiceTest @Autowired constructor(
         val page1Again = memberQueryService.findRandomMemberWithinLocal(
             baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
         )
-        val page2 = memberQueryService.findRandomMemberWithinLocal(
-            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10), seed, 100
-        )
-        val page3 = memberQueryService.findRandomMemberWithinLocal(
-            baseMember.id!!, MemberLocalCondition(page = 3, size = 2, radiusKm = 10), seed, 100
-        )
 
         // then
-        assertThat(page1.content.map { it.memberId })
-            .containsExactlyElementsOf(randomCustom.shuffled(seed, listOf(memberIds[2], memberIds[3])))
+        assertThat(page1.content).hasSize(2)
         assertThat(page1Again.content.map { it.memberId })
             .containsExactlyElementsOf(page1.content.map { it.memberId })
-        assertThat(page2.content.map { it.memberId })
-            .containsExactlyElementsOf(randomCustom.shuffled(seed, listOf(memberIds[4], memberIds[0])))
-        assertThat(page3.content.map { it.memberId })
-            .containsExactly(memberIds[1])
-
-        assertThat(page1.totalElements).isEqualTo(100)
-        assertThat(page3.totalElements).isEqualTo(5)
     }
 
     @DisplayName("추천 핏버디 - 운동 경력/스타일/목표가 2개 이상 맞는 회원을 조회한다.")

@@ -180,9 +180,8 @@ class MemberRepositoryImpl(
                 inWorkoutStyle(condition.workoutStyle),
                 betweenWorkoutExperience(condition.minWorkoutExperience, condition.maxWorkoutExperience),
             )
-            // member.id로 정렬하면 MySQL이 조건에 맞는 회원을 모두 읽고 정렬한다. address 인덱스 순서를 그대로 쓰도록 address의 회원 ID로 정렬한다
-            // member.id를 바로 쓰면 QueryDSL이 정렬용으로 member를 left join하므로 fk()로 외래 키 컬럼을 그대로 쓴다
-            .orderBy(Expressions.numberTemplate(Long::class.javaObjectType, "fk({0})", address.member).asc())
+            // 의도적으로 orderBy를 쓰지 않는다. MySQL이 먼저 읽는 테이블과 정렬 기준이 어긋나면 조건에 맞는 회원을 모두 모아 정렬해 매우 느려진다
+            // 지금은 정렬이 없어도 인덱스를 따라 회원 ID 순서로 읽는다. member, address, member_image의 인덱스를 바꾸면 EXPLAIN으로 다시 확인한다 (docs/diff/worklog/2026-12-31.md)
             .limit(size + 1L)
             .fetch()
 
