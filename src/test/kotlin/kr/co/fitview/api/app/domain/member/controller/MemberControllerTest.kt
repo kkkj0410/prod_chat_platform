@@ -21,8 +21,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.given
-import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.SliceImpl
 import org.springframework.http.MediaType
@@ -317,14 +315,14 @@ class MemberControllerTest : ControllerTestSupport() {
             )
         )
 
-        val mockPage: Page<MemberLocalResponse> = PageImpl(
+        val mockSlice = SliceImpl(
             mockMembers,
             PageRequest.of(1, 3),
-            10L
+            true
         )
 
         given(memberQueryService.findRandomMemberWithinLocal(any(), any(), any(), any()))
-            .willReturn(mockPage)
+            .willReturn(mockSlice)
 
         // when // then
         mockMvc.perform(
@@ -367,6 +365,10 @@ class MemberControllerTest : ControllerTestSupport() {
                 jsonPath("$.data.content[2].profileImageUrl")
                     .value("https://static.fitview.co.kr/member/profile/0cca097d-630a-46cb-9da6-685be5d3e1f2")
             )
+
+            .andExpect(jsonPath("$.data.pagination.hasNext").value(true))
+            .andExpect(jsonPath("$.data.pagination.totalElements").value(0))
+            .andExpect(jsonPath("$.data.pagination.totalPages").value(0))
     }
 
     @DisplayName("회원이 받은 리뷰 태그 메시지를 전체 조회한다.")

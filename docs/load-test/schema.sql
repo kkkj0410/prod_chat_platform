@@ -574,3 +574,148 @@ ALTER TABLE `workout_request_snapshot` ADD CONSTRAINT `PK_WORKOUT_REQUEST_SNAPSH
 ALTER TABLE `member_report` ADD CONSTRAINT `PK_MEMBER_REPORT` PRIMARY KEY (
     `member_report_id`
 );
+
+-- =====================================================================
+-- 인덱스 (부하 테스트 DB에서 2026-12-31에 조회한 실제 상태, PRIMARY 제외)
+-- - 인덱스는 이 구역을 기준으로 본다. 위 컬럼 코멘트의 INDEX/UNIQUE는 설계 메모라 빠지거나 다를 수 있다.
+-- - DB의 인덱스를 추가, 변경, 삭제하면 여기도 함께 고친다.
+-- - 이름이 _fk로 끝나거나 fk_로 시작하는 것은 외래 키용 인덱스다.
+-- =====================================================================
+
+-- notification
+CREATE INDEX `notification_from_member_fk` ON `notification` (`from_member_id`);
+CREATE INDEX `notification_member_fk` ON `notification` (`member_id`);
+
+-- banner_dismiss_log
+CREATE INDEX `banner_dismiss_log_banner_fk` ON `banner_dismiss_log` (`banner_id`);
+CREATE INDEX `banner_dismiss_log_member_fk` ON `banner_dismiss_log` (`member_id`);
+
+-- workout_history
+CREATE INDEX `workout_history_chat_room_fk` ON `workout_history` (`chat_room_id`);
+CREATE INDEX `workout_history_member_id_pair_idx` ON `workout_history` (`member_one_id`, `member_two_id`);
+CREATE INDEX `workout_history_member_one_id_idx` ON `workout_history` (`member_one_id`);
+CREATE INDEX `workout_history_member_two_id_idx` ON `workout_history` (`member_two_id`);
+CREATE INDEX `workout_history_workout_request_fk` ON `workout_history` (`workout_request_id`);
+
+-- review_tag_count
+CREATE UNIQUE INDEX `review_tag_count_member_id_review_tag_id_uk` ON `review_tag_count` (`member_id`, `review_tag_id`);
+CREATE INDEX `review_tag_count_review_tag_fk` ON `review_tag_count` (`review_tag_id`);
+
+-- refresh_token
+CREATE UNIQUE INDEX `refresh_token_refresh_token_uid_uk` ON `refresh_token` (`refresh_token_uid`);
+CREATE INDEX `fk_refresh_token_member` ON `refresh_token` (`member_id`);
+
+-- workout_partner
+CREATE UNIQUE INDEX `workout_partner_member_one_id_member_two_id_active_check_uk` ON `workout_partner` (`member_one_id`, `member_two_id`, `_active_check`);
+CREATE INDEX `workout_partner_member_one_id_idx` ON `workout_partner` (`member_one_id`);
+CREATE INDEX `workout_partner_member_two_id_idx` ON `workout_partner` (`member_two_id`);
+
+-- workout_reward_claim
+CREATE INDEX `workout_reward_claim_member_id_idx` ON `workout_reward_claim` (`member_id`);
+
+-- api_stat
+CREATE UNIQUE INDEX `api_stat_stat_date_path_method_uk` ON `api_stat` (`stat_date`, `path`, `method`);
+CREATE INDEX `api_stat_stat_date_count_desc_idx` ON `api_stat` (`stat_date`, `count` DESC);
+
+-- fcm_token
+CREATE UNIQUE INDEX `fcm_token_device_id_active_check_uk` ON `fcm_token` (`device_id`, `_active_check`);
+CREATE UNIQUE INDEX `fcm_token_token_active_check_uk` ON `fcm_token` (`token`, `_active_check`);
+CREATE INDEX `fcm_token_member_id_idx` ON `fcm_token` (`member_id`);
+
+-- member
+CREATE UNIQUE INDEX `member_nickname_active_check_uk` ON `member` (`nickname`, `_active_check`);
+CREATE UNIQUE INDEX `member_provider_id_provider_active_check_uk` ON `member` (`provider_id`, `provider`, `_active_check`);
+CREATE INDEX `member_created_at_idx` ON `member` (`created_at`);
+CREATE INDEX `member_email_idx` ON `member` (`email`);
+CREATE INDEX `member_member_withdraw_reason_fk` ON `member` (`member_withdraw_reason_id`);
+
+-- workout_request
+CREATE INDEX `workout_request_chat_message_id_idx` ON `workout_request` (`chat_message_id`);
+CREATE INDEX `workout_request_from_member_id_idx` ON `workout_request` (`from_member_id`);
+CREATE INDEX `workout_request_status_idx` ON `workout_request` (`status`);
+CREATE INDEX `workout_request_to_member_id_idx` ON `workout_request` (`to_member_id`);
+
+-- chat_notice_message
+CREATE INDEX `chat_notice_message_chat_message_id_idx` ON `chat_notice_message` (`chat_message_id`);
+CREATE INDEX `chat_notice_message_workout_history_id_idx` ON `chat_notice_message` (`workout_history_id`);
+
+-- review_tag
+CREATE INDEX `review_tag_review_category_id_idx` ON `review_tag` (`review_category_id`);
+
+-- active_member_stat
+CREATE UNIQUE INDEX `active_member_stat_stat_date_member_id_uk` ON `active_member_stat` (`stat_date`, `member_id`);
+CREATE INDEX `active_member_stat_member_fk` ON `active_member_stat` (`member_id`);
+
+-- app_feedback
+CREATE INDEX `app_feedback_member_fk` ON `app_feedback` (`member_id`);
+
+-- message_read_status
+CREATE INDEX `message_read_status_chat_message_id_idx` ON `message_read_status` (`chat_message_id`);
+CREATE INDEX `message_read_status_chat_room_id_idx` ON `message_read_status` (`chat_room_id`);
+CREATE INDEX `message_read_status_member_id_idx` ON `message_read_status` (`member_id`);
+
+-- report
+CREATE INDEX `report_member_fk` ON `report` (`member_id`);
+CREATE INDEX `report_report_reason_fk` ON `report` (`report_reason_id`);
+
+-- address
+CREATE INDEX `address_member_id_idx` ON `address` (`member_id`);
+CREATE INDEX `address_si_do_member_id_lat_lng_idx` ON `address` (`si_do`, `member_id`, `lat`, `lng`);
+
+-- favorite
+CREATE UNIQUE INDEX `favorite_from_member_id_to_member_id_uk` ON `favorite` (`from_member_id`, `to_member_id`);
+CREATE INDEX `favorite_to_member_id_fk` ON `favorite` (`to_member_id`);
+
+-- chat_message
+CREATE INDEX `chat_message_chat_room_id_idx` ON `chat_message` (`chat_room_id`);
+CREATE INDEX `chat_message_member_id_idx` ON `chat_message` (`member_id`);
+
+-- review
+CREATE INDEX `review_from_member_id_idx` ON `review` (`from_member_id`);
+CREATE INDEX `review_to_member_id_idx` ON `review` (`to_member_id`);
+CREATE INDEX `review_workout_history_id_idx` ON `review` (`workout_history_id`);
+
+-- workout_time
+CREATE INDEX `workout_time_member_fk` ON `workout_time` (`member_id`);
+
+-- chat_participant
+CREATE INDEX `chat_participant_chat_room_id_idx` ON `chat_participant` (`chat_room_id`);
+CREATE INDEX `chat_participant_member_id_idx` ON `chat_participant` (`member_id`);
+
+-- review_category
+CREATE INDEX `review_category_display_text_idx` ON `review_category` (`display_text`);
+
+-- workout_partner_request
+CREATE INDEX `workout_partner_request_from_to_idx` ON `workout_partner_request` (`from_member_id`, `to_member_id`);
+CREATE INDEX `workout_partner_request_to_member_id_idx` ON `workout_partner_request` (`to_member_id`);
+
+-- recommendation_app_feedback_dismiss_log
+CREATE INDEX `recommendation_app_feedback_dismiss_log_expires_at_idx` ON `recommendation_app_feedback_dismiss_log` (`member_id`, `expires_at`);
+
+-- term
+CREATE INDEX `term_member_fk` ON `term` (`member_id`);
+
+-- chat_room_report
+CREATE INDEX `chat_room_report_chat_room_fk` ON `chat_room_report` (`chat_room_id`);
+CREATE INDEX `chat_room_report_report_fk` ON `chat_room_report` (`report_id`);
+
+-- banner
+CREATE INDEX `banner_image_fk` ON `banner` (`image_id`);
+
+-- member_image
+CREATE INDEX `member_image_image_id_idx` ON `member_image` (`image_id`);
+CREATE INDEX `member_image_member_id_idx` ON `member_image` (`member_id`);
+
+-- review_tag_relation
+CREATE INDEX `review_tag_relation_review_fk` ON `review_tag_relation` (`review_id`);
+CREATE INDEX `review_tag_relation_review_tag_fk` ON `review_tag_relation` (`review_tag_id`);
+
+-- review_reminder_log
+CREATE UNIQUE INDEX `review_reminder_log_workout_history_id_type_uk` ON `review_reminder_log` (`workout_history_id`, `type`);
+
+-- workout_request_snapshot
+CREATE INDEX `workout_request_snapshot_workout_request_id_idx` ON `workout_request_snapshot` (`workout_request_id`);
+
+-- member_report
+CREATE INDEX `member_report_member_fk` ON `member_report` (`member_id`);
+CREATE INDEX `member_report_report_fk` ON `member_report` (`report_id`);

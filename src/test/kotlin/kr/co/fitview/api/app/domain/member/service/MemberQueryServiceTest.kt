@@ -1808,8 +1808,112 @@ class MemberQueryServiceTest @Autowired constructor(
         assertThat(page3.content.map { it.memberId })
             .containsExactly(memberIds[1])
 
-        assertThat(page1.totalElements).isEqualTo(100)
-        assertThat(page3.totalElements).isEqualTo(5)
+        assertThat(page1.hasNext()).isTrue()
+        assertThat(page3.hasNext()).isFalse()
+    }
+
+    @DisplayName("인근 회원 조회 시, 남은 회원이 없으면 페이지를 가득 채워도 다음 페이지가 없다.")
+    @Test
+    fun findRandomMemberWithinLocalLastFullPage() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        (1..2).forEach { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+        }
+
+        val condition = MemberLocalCondition(page = 1, size = 2)
+
+        // when
+        val response = memberQueryService.findRandomMemberWithinLocal(baseMember.id!!, condition, 123L, 100)
+
+        // then
+        assertThat(response.content).hasSize(2)
+        assertThat(response.hasNext()).isFalse()
+    }
+
+    @DisplayName("인근 회원 조회 시, 최대 조회 인원에 닿으면 회원이 더 있어도 다음 페이지가 없다.")
+    @Test
+    fun findRandomMemberWithinLocalMaxSize() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        (1..3).forEach { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+        }
+
+        val condition = MemberLocalCondition(page = 1, size = 2)
+
+        // when
+        val response = memberQueryService.findRandomMemberWithinLocal(baseMember.id!!, condition, 123L, 2)
+
+        // then
+        assertThat(response.content).hasSize(2)
+        assertThat(response.hasNext()).isFalse()
     }
 
     @DisplayName("인근 회원 조회 시, 같은 seed의 같은 페이지는 항상 같은 결과를 조회한다.")
