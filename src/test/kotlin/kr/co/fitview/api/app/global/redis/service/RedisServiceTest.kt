@@ -112,6 +112,64 @@ class RedisServiceTest @Autowired constructor(
     }
 
 
+    @DisplayName("인근 회원 조회 커서를 저장한 순서대로 조회한다.")
+    @Test
+    fun getMemberLocalCursor() {
+        // given
+        given(redisClient.get("member:1:local_cursor:123:searchKey:2")).willReturn("30,40,10")
+
+        // when
+        val previousMemberIds = redisService.getMemberLocalCursor(
+            memberId = 1L,
+            seed = 123L,
+            searchKey = "searchKey",
+            page = 2
+        )
+
+        // then
+        assertThat(previousMemberIds).containsExactly(30L, 40L, 10L)
+    }
+
+    @DisplayName("인근 회원 조회 커서의 형식이 잘못되면 null을 돌려준다.")
+    @Test
+    fun getMemberLocalCursorInvalid() {
+        // given
+        given(redisClient.get("member:1:local_cursor:123:searchKey:2")).willReturn("30,abc")
+
+        // when
+        val previousMemberIds = redisService.getMemberLocalCursor(
+            memberId = 1L,
+            seed = 123L,
+            searchKey = "searchKey",
+            page = 2
+        )
+
+        // then
+        assertThat(previousMemberIds).isNull()
+    }
+
+    @DisplayName("인근 회원 조회 커서를 캐시에 저장한다.")
+    @Test
+    fun setMemberLocalCursor() {
+        // given
+
+        // when
+        redisService.setMemberLocalCursor(
+            memberId = 1L,
+            seed = 123L,
+            searchKey = "searchKey",
+            page = 2,
+            previousMemberIds = listOf(30L, 40L, 10L)
+        )
+
+        // then
+        then(redisClient).should().set(
+            key = "member:1:local_cursor:123:searchKey:2",
+            value = "30,40,10",
+            minute = 30L
+        )
+    }
+
     @DisplayName("캐시에 key가 존재하지 않으면 값을 저장하고 true를 반환한다.")
     @Test
     fun setIfAbsentKeySuccess() {

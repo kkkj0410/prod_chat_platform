@@ -10,7 +10,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 interface MemberRepositoryCustom {
-    fun findMemberWithinLocal(memberId: Long, randomMemberId : Long, boundingBox : BoundingBox, condition: MemberLocalCondition, maxSize : Int) : List<MemberLocalResponse>
+    fun findMemberWithinLocal(memberId: Long, randomMemberId : Long, boundingBox : BoundingBox, condition: MemberLocalCondition, maxSize : Int, lastMemberId : Long? = null) : List<MemberLocalResponse>
 
     fun findMemberProfileByDeletedAtIsNull(memberId: Long): MemberProfileResponse?
 
