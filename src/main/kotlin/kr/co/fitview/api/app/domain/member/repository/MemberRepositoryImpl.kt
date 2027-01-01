@@ -55,29 +55,35 @@ class MemberRepositoryImpl(
         randomMemberId: Long,
         boundingBox: BoundingBox,
         condition: MemberLocalCondition,
-        maxSize : Int
+        maxSize : Int,
+        lastMemberId : Long?
     ): List<MemberLocalResponse> {
 
+        val isWrappedToFirstMember = lastMemberId != null && lastMemberId < randomMemberId
 
-        val left = findMemberWithinLocalByCondition(
-            randomMemberId,
-            memberId,
-            boundingBox,
-            condition,
-            isFromRandom = true,
-            size = maxSize
-        )
+        val left =
+            if (isWrappedToFirstMember)
+                emptyList()
+            else
+                findMemberWithinLocalByCondition(
+                    memberId,
+                    boundingBox,
+                    condition,
+                    fromMemberId = lastMemberId?.plus(1) ?: randomMemberId,
+                    untilMemberId = null,
+                    size = maxSize
+                )
 
         val remain = maxSize - left.size
 
         val right =
             if (remain > 0)
                 findMemberWithinLocalByCondition(
-                    randomMemberId,
                     memberId,
                     boundingBox,
                     condition,
-                    isFromRandom = false,
+                    fromMemberId = if (isWrappedToFirstMember) lastMemberId!! + 1 else 1,
+                    untilMemberId = randomMemberId,
                     size = remain
                 )
             else
@@ -131,11 +137,11 @@ class MemberRepositoryImpl(
 
 
     private fun findMemberWithinLocalByCondition(
-        randomMemberId: Long,
         memberId: Long,
         boundingBox: BoundingBox,
         condition: MemberLocalCondition,
-        isFromRandom: Boolean,
+        fromMemberId: Long,
+        untilMemberId: Long?,
         size: Int
     ): List<MemberLocalResponse> {
 
@@ -160,11 +166,8 @@ class MemberRepositoryImpl(
             .join(memberImage.image, image)
             .join(member.mutableAddresses, address)
             .where(
-                if (isFromRandom) {
-                    member.id.goe(randomMemberId)
-                } else {
-                    member.id.goe(1).and(member.id.lt(randomMemberId))
-                },
+                member.id.goe(fromMemberId),
+                untilMemberId?.let { member.id.lt(it) },
                 member.deletedAt.isNull,
                 address.siDo.eq(AddressSiDo.SEOUL),
                 address.lat.between(boundingBox.minLat, boundingBox.maxLat),

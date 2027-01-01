@@ -27,6 +27,7 @@ import org.springframework.data.domain.Slice
 import org.springframework.data.domain.SliceImpl
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.util.DigestUtils
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.cos
@@ -143,22 +144,27 @@ class MemberQueryService(
         val findAddress = addressQueryService.findAddressEntityFrom(memberId)
         val boundingBox = createBoundingBox(findAddress!!, condition.radiusKm)
 
+        val page = condition.page.coerceAtLeast(1)
+        val searchKey = createLocalSearchKey(randomMemberId, boundingBox, condition)
+        val previousMemberIds = findPreviousLocalMemberIds(memberId, seed, searchKey, page, condition.size, maxSize)
+
         // 요청한 페이지까지만 조회한다. 항상 같은 시작점부터 회원 ID순으로 읽으므로 페이지끼리 겹치지 않는다
         // 다음 페이지가 있는지 확인하려고 1명 더 조회한다. 단, 최대 인원(maxSize)을 넘기지 않는다
-        val requestedSize = condition.page.coerceAtLeast(1).toLong() * condition.size
+        val requestedSize = page.toLong() * condition.size
         val fetchSize = (requestedSize + 1)
             .coerceAtMost(maxSize.toLong())
-            .toInt()
+            .toInt() - previousMemberIds.size
 
         val findMembers = memberRepository.findMemberWithinLocal(
             memberId = memberId,
             randomMemberId = randomMemberId,
             boundingBox = boundingBox,
             condition = condition,
-            maxSize = fetchSize
+            maxSize = fetchSize,
+            lastMemberId = previousMemberIds.lastOrNull()
         )
         val members = findMembers.toMutableList()
-        val findMemberIds = findMembers.map{it.memberId}
+        val localMemberIds = previousMemberIds + findMembers.map{it.memberId}
 
         if(findMembers.size < fetchSize){
             val remainSize = fetchSize - findMembers.size
@@ -166,15 +172,19 @@ class MemberQueryService(
             val findSeoulMembers = memberRepository.findMemberWithinSeoulByNotMemberIds(
                 meMemberId = memberId,
                 size = remainSize,
-                memberIds = findMemberIds
+                memberIds = localMemberIds
             )
 
             members.addAll(findSeoulMembers)
         }
 
-        val hasNext = members.size > requestedSize
+        val hasNext = previousMemberIds.size + members.size > requestedSize
 
-        val memberPage = createProfilePage(condition, members, findMemberIds.toSet(), seed, hasNext)
+        if (hasNext) {
+            saveNextLocalCursor(memberId, seed, searchKey, page + 1, localMemberIds, requestedSize.toInt(), randomMemberId)
+        }
+
+        val memberPage = createProfilePage(condition, members, previousMemberIds.size, localMemberIds.toSet(), seed, hasNext)
         val otherMemberIds = memberPage.content.map { it.memberId }
 
         val findWorkoutPartnerRequests = workoutPartnerRequestQueryService.findActiveRequests(
@@ -378,6 +388,7 @@ class MemberQueryService(
     private fun createProfilePage(
         condition: MemberLocalCondition,
         members: List<MemberLocalResponse>,
+        previousMemberCount: Int,
         localMemberIds: Set<Long>,
         seed: Long,
         hasNext: Boolean
@@ -386,7 +397,7 @@ class MemberQueryService(
         val page = (condition.page).coerceAtLeast(1)
         val size = condition.size
 
-        val fromIndex = (page - 1) * size
+        val fromIndex = (page - 1) * size - previousMemberCount
         val toIndex = (fromIndex + size).coerceAtMost(members.size)
 
         val pageMembers = if (fromIndex >= members.size) emptyList()
@@ -397,6 +408,58 @@ class MemberQueryService(
         val pageContent = randomCustom.shuffled(seed, localMembers) + randomCustom.shuffled(seed, seoulMembers)
 
         return SliceImpl(pageContent, PageRequest.of(page - 1, size), hasNext)
+    }
+
+    private fun createLocalSearchKey(randomMemberId: Long, boundingBox: BoundingBox, condition: MemberLocalCondition): String {
+        val conditionWithoutPage = condition.copy(page = 1)
+        val search = "$randomMemberId|$boundingBox|$conditionWithoutPage"
+
+        return DigestUtils.md5DigestAsHex(search.toByteArray())
+    }
+
+    private fun findPreviousLocalMemberIds(
+        memberId: Long,
+        seed: Long,
+        searchKey: String,
+        page: Int,
+        size: Int,
+        maxSize: Int
+    ): List<Long> {
+        if (page == 1) return emptyList()
+
+        val previousMemberIds = redisService.getMemberLocalCursor(memberId, seed, searchKey, page)
+            ?: return emptyList()
+
+        val expectedSize = (page - 1).toLong() * size
+        val isCursorUsable = previousMemberIds.size.toLong() == expectedSize && previousMemberIds.size < maxSize
+
+        return if (isCursorUsable) previousMemberIds else emptyList()
+    }
+
+    private fun saveNextLocalCursor(
+        memberId: Long,
+        seed: Long,
+        searchKey: String,
+        nextPage: Int,
+        localMemberIds: List<Long>,
+        requestedSize: Int,
+        randomMemberId: Long
+    ) {
+        val isSeoulMemberIncluded = localMemberIds.size < requestedSize
+        if (isSeoulMemberIncluded || !isMemberIdOrderFromRandom(localMemberIds, randomMemberId)) return
+
+        redisService.setMemberLocalCursor(
+            memberId = memberId,
+            seed = seed,
+            searchKey = searchKey,
+            page = nextPage,
+            previousMemberIds = localMemberIds.take(requestedSize)
+        )
+    }
+
+    private fun isMemberIdOrderFromRandom(memberIds: List<Long>, randomMemberId: Long): Boolean {
+        val (fromRandom, beforeRandom) = memberIds.partition { it >= randomMemberId }
+        return memberIds == fromRandom.sorted() + beforeRandom.sorted()
     }
 
     private fun createRandomMemberId(memberId: Long, seed: Long): Long {

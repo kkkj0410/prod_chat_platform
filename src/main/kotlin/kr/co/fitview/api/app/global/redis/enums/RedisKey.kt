@@ -4,6 +4,7 @@ import java.time.LocalDate
 
 enum class RedisKey(val prefix: String) {
     MEMBER_LOCAL("member:%d:local"),
+    MEMBER_LOCAL_CURSOR("member:%d:local_cursor"),
     ACTIVE_MEMBER("stat:active_member:%s"),
     API_STAT("stat:api:%s"),
     ;

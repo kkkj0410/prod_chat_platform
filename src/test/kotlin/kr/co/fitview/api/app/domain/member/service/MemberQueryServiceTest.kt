@@ -43,6 +43,7 @@ import org.hibernate.SessionFactory
 import org.hibernate.proxy.HibernateProxy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.BDDMockito.willAnswer
 import org.mockito.kotlin.any
 import org.mockito.kotlin.given
 import org.springframework.beans.factory.annotation.Autowired
@@ -1981,6 +1982,371 @@ class MemberQueryServiceTest @Autowired constructor(
         assertThat(page1.content).hasSize(2)
         assertThat(page1Again.content.map { it.memberId })
             .containsExactlyElementsOf(page1.content.map { it.memberId })
+    }
+
+    @DisplayName("인근 회원 조회 시, 커서로 이어서 조회하면 앞 페이지의 다음 회원부터 나온다.")
+    @Test
+    fun findRandomMemberWithinLocalCursor() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val memberIdsBeforeStart = (1..3).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val memberIdsFromStart = (4..7).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val seed = 123L
+
+        val fakeRedis = mutableMapOf<String, String>()
+        given(redisClient.get(any())).willAnswer { fakeRedis[it.getArgument<String>(0)] }
+        willAnswer { fakeRedis.put(it.getArgument(0), it.getArgument(1)); null }.given(redisClient).set(any(), any(), any())
+        fakeRedis["member:${baseMember.id!!}:local:$seed"] = memberIdsFromStart[0].toString()
+
+        // when
+        val page1 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
+        )
+        val page2 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10), seed, 100
+        )
+        val page3 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 3, size = 2, radiusKm = 10), seed, 100
+        )
+        val page4 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 4, size = 2, radiusKm = 10), seed, 100
+        )
+
+        // then
+        assertThat(page1.content.map { it.memberId })
+            .containsExactlyInAnyOrder(memberIdsFromStart[0], memberIdsFromStart[1])
+        assertThat(page2.content.map { it.memberId })
+            .containsExactlyInAnyOrder(memberIdsFromStart[2], memberIdsFromStart[3])
+        assertThat(page3.content.map { it.memberId })
+            .containsExactlyInAnyOrder(memberIdsBeforeStart[0], memberIdsBeforeStart[1])
+        assertThat(page4.content.map { it.memberId })
+            .containsExactly(memberIdsBeforeStart[2])
+
+        assertThat(page3.hasNext()).isTrue()
+        assertThat(page4.hasNext()).isFalse()
+
+        val savedCursorKeys = fakeRedis.keys.filter { it.contains("local_cursor") }
+        assertThat(savedCursorKeys).hasSize(3)
+    }
+
+    @DisplayName("인근 회원 조회 시, 커서가 있으면 앞 페이지의 회원을 다시 조회하지 않는다.")
+    @Test
+    fun findRandomMemberWithinLocalCursorSkipsPreviousMembers() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val memberIds = (1..5).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val seed = 123L
+
+        val fakeRedis = mutableMapOf<String, String>()
+        given(redisClient.get(any())).willAnswer { fakeRedis[it.getArgument<String>(0)] }
+        willAnswer { fakeRedis.put(it.getArgument(0), it.getArgument(1)); null }.given(redisClient).set(any(), any(), any())
+        fakeRedis["member:${baseMember.id!!}:local:$seed"] = memberIds[0].toString()
+
+        // when
+        val page1 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
+        )
+
+        val withdrawnMember = memberRepository.findById(memberIds[0]).get()
+        withdrawnMember.delete(time.nowLocalDateTime)
+        em.flush()
+
+        val page2 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10), seed, 100
+        )
+
+        // then
+        assertThat(page1.content.map { it.memberId })
+            .containsExactlyInAnyOrder(memberIds[0], memberIds[1])
+        assertThat(page2.content.map { it.memberId })
+            .containsExactlyInAnyOrder(memberIds[2], memberIds[3])
+    }
+
+    @DisplayName("인근 회원 조회 시, 필터를 바꾸면 이전 필터의 커서를 쓰지 않는다.")
+    @Test
+    fun findRandomMemberWithinLocalCursorWithOtherFilter() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val strengthGainMemberIds = (1..2).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                workoutGoal = MemberWorkoutGoal.STRENGTH_GAIN,
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val weightLossMemberIds = (3..6).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                workoutGoal = MemberWorkoutGoal.WEIGHT_LOSS,
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val seed = 123L
+
+        val fakeRedis = mutableMapOf<String, String>()
+        given(redisClient.get(any())).willAnswer { fakeRedis[it.getArgument<String>(0)] }
+        willAnswer { fakeRedis.put(it.getArgument(0), it.getArgument(1)); null }.given(redisClient).set(any(), any(), any())
+        fakeRedis["member:${baseMember.id!!}:local:$seed"] = strengthGainMemberIds[0].toString()
+
+        // when
+        val page1WithoutFilter = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
+        )
+        val page2WithWeightLossFilter = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10, workoutGoal = listOf(MemberWorkoutGoal.WEIGHT_LOSS)), seed, 100
+        )
+
+        // then
+        assertThat(page1WithoutFilter.content.map { it.memberId })
+            .containsExactlyInAnyOrder(strengthGainMemberIds[0], strengthGainMemberIds[1])
+        assertThat(page2WithWeightLossFilter.content.map { it.memberId })
+            .containsExactlyInAnyOrder(weightLossMemberIds[2], weightLossMemberIds[3])
+    }
+
+    @DisplayName("인근 회원 조회 시, 커서로 조회하다가 서울 회원을 채워도 회원이 겹치거나 빠지지 않는다.")
+    @Test
+    fun findRandomMemberWithinLocalCursorAddSeoul() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+        val address = Address(
+            member = baseMember,
+            siDo = AddressSiDo.SEOUL,
+            siGunGu = "siGunGu",
+            eupMyeonDong = "eupMyeonDong",
+            lat = 50.0,
+            lng = 50.0,
+            fullAddress = "fullAddress",
+        )
+        addressRepository.save(address)
+
+        val localMemberIds = (1..3).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val seoulMemberIds = (4..7).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 10.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val seed = 123L
+
+        val fakeRedis = mutableMapOf<String, String>()
+        given(redisClient.get(any())).willAnswer { fakeRedis[it.getArgument<String>(0)] }
+        willAnswer { fakeRedis.put(it.getArgument(0), it.getArgument(1)); null }.given(redisClient).set(any(), any(), any())
+        fakeRedis["member:${baseMember.id!!}:local:$seed"] = localMemberIds[0].toString()
+
+        // when
+        val page1 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 1, size = 2, radiusKm = 10), seed, 100
+        )
+        val page2 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 2, size = 2, radiusKm = 10), seed, 100
+        )
+        val page3 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 3, size = 2, radiusKm = 10), seed, 100
+        )
+        val page4 = memberQueryService.findRandomMemberWithinLocal(
+            baseMember.id!!, MemberLocalCondition(page = 4, size = 2, radiusKm = 10), seed, 100
+        )
+
+        // then
+        assertThat(page1.content.map { it.memberId })
+            .containsExactlyInAnyOrder(localMemberIds[0], localMemberIds[1])
+        assertThat(page2.content.map { it.memberId })
+            .containsExactly(localMemberIds[2], seoulMemberIds[0])
+        assertThat(page3.content.map { it.memberId })
+            .containsExactlyInAnyOrder(seoulMemberIds[1], seoulMemberIds[2])
+        assertThat(page4.content.map { it.memberId })
+            .containsExactly(seoulMemberIds[3])
+
+        assertThat(page3.hasNext()).isTrue()
+        assertThat(page4.hasNext()).isFalse()
+
+        val savedCursorKeys = fakeRedis.keys.filter { it.contains("local_cursor") }
+        assertThat(savedCursorKeys).hasSize(1)
     }
 
     @DisplayName("추천 핏버디 - 운동 경력/스타일/목표가 2개 이상 맞는 회원을 조회한다.")

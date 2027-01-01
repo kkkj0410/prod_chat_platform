@@ -50,6 +50,24 @@ class RedisService(
         )
     }
 
+    fun getMemberLocalCursor(memberId: Long, seed: Long, searchKey: String, page: Int): List<Long>? {
+        val value = getKey(getMemberLocalCursorKey(memberId, seed, searchKey, page)) ?: return null
+        val previousMemberIds = value.split(",").map { it.toLongOrNull() ?: return null }
+
+        return previousMemberIds
+    }
+
+    fun setMemberLocalCursor(memberId: Long, seed: Long, searchKey: String, page: Int, previousMemberIds: List<Long>) {
+        this.setKey(
+            key = getMemberLocalCursorKey(memberId, seed, searchKey, page),
+            value = previousMemberIds.joinToString(","),
+            minute = 30
+        )
+    }
+
+    private fun getMemberLocalCursorKey(memberId: Long, seed: Long, searchKey: String, page: Int): String =
+        RedisKey.MEMBER_LOCAL_CURSOR.key(memberId, seed) + ":$searchKey:$page"
+
     fun saveActiveMemberStat(statDate: LocalDate, memberId: Long, now: LocalDateTime) {
         redisClient.hSet(
             key = RedisKey.ACTIVE_MEMBER.key(statDate),

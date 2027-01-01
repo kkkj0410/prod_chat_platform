@@ -652,6 +652,150 @@ class MemberRepositoryTest@Autowired constructor(
         assertThat(response[2].memberId).isEqualTo(member1.id!!)
     }
 
+    @DisplayName("인근 회원 조회 시, 마지막으로 조회한 회원의 다음부터 조회한다.")
+    @Test
+    fun findMemberWithinLocalAfterLastMember() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+
+        val memberIdsBeforeStart = (1..2).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val memberIdsFromStart = (3..5).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val boundingBox = BoundingBox(minLat = 49.9, maxLat = 50.1, minLng = 49.9, maxLng = 50.1)
+
+        // when
+        val response = memberRepository.findMemberWithinLocal(
+            memberId = baseMember.id!!,
+            randomMemberId = memberIdsFromStart[0],
+            boundingBox = boundingBox,
+            condition = MemberLocalCondition(),
+            maxSize = 100,
+            lastMemberId = memberIdsFromStart[1]
+        )
+
+        // then
+        assertThat(response.map { it.memberId })
+            .containsExactly(memberIdsFromStart[2], memberIdsBeforeStart[0], memberIdsBeforeStart[1])
+    }
+
+    @DisplayName("인근 회원 조회 시, 처음으로 돌아와 조회하면 시작 회원 앞에서 멈춘다.")
+    @Test
+    fun findMemberWithinLocalAfterLastMemberStopsBeforeStart() {
+        // given
+        val baseMember = Member(
+            email = "email",
+            password = "password",
+            role = Role.USER,
+        )
+        memberRepository.save(baseMember)
+
+        val memberIdsBeforeStart = (1..2).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val memberIdsFromStart = (3..5).map { index ->
+            val member = Member(
+                email = "email$index",
+                password = "password$index",
+                role = Role.USER,
+            )
+            memberRepository.save(member)
+            val signupRequest = TestDataFactory.oAuth2SignupRequest(
+                nickname = "nickname$index",
+                address = AddressCreateServiceRequest(
+                    siDo = AddressSiDo.SEOUL,
+                    siGunGu = "siGunGu",
+                    eupMyeonDong = "eupMyeonDong",
+                    lat = 50.0,
+                    lng = 50.0,
+                    fullAddress = "fullAddress"
+                )
+            )
+            oAuth2Service.signup(signupRequest, member.id!!)
+            member.id!!
+        }
+
+        val boundingBox = BoundingBox(minLat = 49.9, maxLat = 50.1, minLng = 49.9, maxLng = 50.1)
+
+        // when
+        val response = memberRepository.findMemberWithinLocal(
+            memberId = baseMember.id!!,
+            randomMemberId = memberIdsFromStart[0],
+            boundingBox = boundingBox,
+            condition = MemberLocalCondition(),
+            maxSize = 100,
+            lastMemberId = memberIdsBeforeStart[0]
+        )
+
+        // then
+        assertThat(response.map { it.memberId })
+            .containsExactly(memberIdsBeforeStart[1])
+    }
+
 
     @DisplayName("인근 회원 조회 시, 최소 운동 경험이 있는 사람을 조회한다..")
     @Test
